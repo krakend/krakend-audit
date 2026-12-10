@@ -1,0 +1,241 @@
+{
+  "d": [
+    8189
+  ],
+  "a": [
+    {
+      "d": [
+        2,
+        2,
+        3,
+        1000
+      ],
+      "b": [
+        {
+          "d": [
+            2
+          ],
+          "c": {
+            "github.com/devopsfaith/krakend-circuitbreaker/gobreaker": [],
+            "qos/ratelimit/proxy": []
+          }
+        }
+      ],
+      "c": {
+        "github.com/devopsfaith/krakend-amqp/agent": []
+      }
+    }
+  ],
+  "e": [
+    {
+      "d": [
+        2,
+        1,
+        1,
+        2000,
+        6,
+        2
+      ],
+      "b": [
+        {
+          "d": [
+            1666
+          ],
+          "c": {
+            "backend/http/client": [
+              7
+            ],
+            "github.com/devopsfaith/krakend-circuitbreaker/gobreaker": [],
+            "github.com/devopsfaith/krakend/transport/http/client/executor": [
+              1
+            ],
+            "modifier/lua-backend": [
+              1
+            ],
+            "modifier/response-body-generator": [],
+            "qos/http-cache": [
+              7
+            ],
+            "qos/ratelimit/proxy": []
+          }
+        },
+        {
+          "d": [
+            6432
+          ],
+          "c": {
+            "ai/llm": [
+              2,
+              1,
+              1,
+              1
+            ],
+            "backend/static-filesystem": []
+          }
+        },
+        {
+          "d": [
+            16
+          ],
+          "c": {
+            "backend/grpc": []
+          }
+        }
+      ],
+      "c": {
+        "ai/mcp": [],
+        "auth/api-keys": [],
+        "auth/basic": [],
+        "auth/signer": [],
+        "auth/validator": [],
+        "github.com/devopsfaith/krakend/proxy/plugin": [
+          7
+        ],
+        "modifier/lua-endpoint": [
+          1
+        ],
+        "modifier/lua-proxy": [
+          3
+        ],
+        "modifier/response-body": [
+          5,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "modifier/response-headers": [
+          3
+        ],
+        "proxy": [
+          27
+        ],
+        "qos/ratelimit/router": [
+          7
+        ],
+        "security/bot-detector": [
+          0,
+          1,
+          0,
+          0
+        ],
+        "validation/response-json-schema": [
+          17,
+          1,
+          500,
+          1
+        ],
+        "websocket": [
+          6,
+          4096,
+          4096,
+          256,
+          3200000,
+          3,
+          10000,
+          60000,
+          54000,
+          300000,
+          2
+        ]
+      }
+    },
+    {
+      "d": [
+        1,
+        0,
+        0,
+        3000,
+        1,
+        1
+      ],
+      "b": [
+        {
+          "d": [
+            1
+          ],
+          "c": {}
+        }
+      ],
+      "c": {}
+    },
+    {
+      "d": [
+        8,
+        1,
+        0,
+        3000,
+        8,
+        0
+      ],
+      "b": [
+        {
+          "d": [
+            4
+          ],
+          "c": {}
+        },
+        {
+          "d": [
+            64
+          ],
+          "c": {}
+        }
+      ],
+      "c": {}
+    }
+  ],
+  "c": {
+    "ai/mcp": [
+      2,
+      3
+    ],
+    "auth/api-keys": [],
+    "auth/revoker": [
+      1,
+      2
+    ],
+    "github_com/devopsfaith/krakend-cors": [],
+    "github_com/devopsfaith/krakend-metrics": [],
+    "github_com/devopsfaith/krakend-opencensus": [
+      21
+    ],
+    "github_com/devopsfaith/krakend/transport/http/server/handler": [
+      1023
+    ],
+    "grpc": [
+      2
+    ],
+    "router": [
+      474140
+    ],
+    "security/bot-detector": [
+      1,
+      2,
+      3,
+      1000
+    ],
+    "security/http": [],
+    "server/static-filesystem": [],
+    "server/virtualhost": [],
+    "telemetry/ganalytics": [],
+    "telemetry/gelf": [],
+    "telemetry/instana": [],
+    "telemetry/logging": [],
+    "telemetry/logstash": [],
+    "telemetry/moesif": [
+      0,
+      0,
+      0
+    ],
+    "telemetry/newrelic": [],
+    "telemetry/opentelemetry": [
+      30,
+      25,
+      1,
+      2,
+      1
+    ]
+  }
+}

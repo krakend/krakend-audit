@@ -1,0 +1,41 @@
+// Command gen writes the payload that a KrakenD 3.x gateway sends with a
+// given krakend-audit v2.x release. gen.sh renders AUDIT_MODULE.
+//
+// KrakenD CE 3.x registers no namespace renames, so the config goes to
+// audit.Parse as written.
+package main
+
+import (
+	"flag"
+	"fmt"
+	"os"
+
+	audit "AUDIT_MODULE"
+	"github.com/luraproject/lura/v3/config"
+)
+
+func main() {
+	flag.Parse()
+	if flag.NArg() != 2 {
+		fmt.Fprintln(os.Stderr, "usage: gen <config.json> <out.bin>")
+		os.Exit(2)
+	}
+
+	cfg, err := config.NewParser().Parse(flag.Arg(0))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "parse:", err)
+		os.Exit(1)
+	}
+	cfg.Normalize()
+
+	s := audit.Parse(&cfg)
+	b, err := audit.Marshal(&s)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "marshal:", err)
+		os.Exit(1)
+	}
+	if err := os.WriteFile(flag.Arg(1), b, 0o644); err != nil {
+		fmt.Fprintln(os.Stderr, "write:", err)
+		os.Exit(1)
+	}
+}
