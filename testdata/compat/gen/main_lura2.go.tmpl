@@ -1,0 +1,97 @@
+// Command gen writes the payload that a KrakenD 2.x gateway sends with a
+// given krakend-audit v0.x release. gen.sh renders AUDIT_MODULE.
+//
+// KrakenD CE 2.x renamed the short namespaces of the config back to the
+// legacy ones the libraries use (config.ExtraConfigAlias, then
+// cfg.Normalize()) before calling audit.Parse, so this does the same. The
+// table is the one in krakend-ce v2.13.11 cmd/krakend-ce/main.go; -juju adds
+// the two rate limit entries that krakend-ce v2.2.0 to v2.4.0 also had.
+package main
+
+import (
+	"flag"
+	"fmt"
+	"os"
+
+	audit "AUDIT_MODULE"
+	"github.com/luraproject/lura/v2/config"
+)
+
+var aliases = map[string]string{
+	"github_com/devopsfaith/krakend/transport/http/server/handler":  "plugin/http-server",
+	"github.com/devopsfaith/krakend/transport/http/client/executor": "plugin/http-client",
+	"github.com/devopsfaith/krakend/proxy/plugin":                   "plugin/req-resp-modifier",
+	"github.com/devopsfaith/krakend/proxy":                          "proxy",
+	"github_com/luraproject/lura/router/gin":                        "router",
+
+	"github.com/devopsfaith/krakend-httpcache":                "qos/http-cache",
+	"github.com/devopsfaith/krakend-circuitbreaker/gobreaker": "qos/circuit-breaker",
+
+	"github.com/devopsfaith/krakend-oauth2-clientcredentials": "auth/client-credentials",
+	"github.com/devopsfaith/krakend-jose/validator":           "auth/validator",
+	"github.com/devopsfaith/krakend-jose/signer":              "auth/signer",
+	"github_com/devopsfaith/bloomfilter":                      "auth/revoker",
+
+	"github_com/devopsfaith/krakend-botdetector": "security/bot-detector",
+	"github_com/devopsfaith/krakend-httpsecure":  "security/http",
+	"github_com/devopsfaith/krakend-cors":        "security/cors",
+
+	"github.com/devopsfaith/krakend-cel":        "validation/cel",
+	"github.com/devopsfaith/krakend-jsonschema": "validation/json-schema",
+
+	"github.com/devopsfaith/krakend-amqp/agent": "async/amqp",
+
+	"github.com/devopsfaith/krakend-amqp/consume":                  "backend/amqp/consumer",
+	"github.com/devopsfaith/krakend-amqp/produce":                  "backend/amqp/producer",
+	"github.com/devopsfaith/krakend-lambda":                        "backend/lambda",
+	"github.com/devopsfaith/krakend-pubsub/publisher":              "backend/pubsub/publisher",
+	"github.com/devopsfaith/krakend-pubsub/subscriber":             "backend/pubsub/subscriber",
+	"github.com/devopsfaith/krakend/transport/http/client/graphql": "backend/graphql",
+	"github.com/devopsfaith/krakend/http":                          "backend/http",
+
+	"github_com/devopsfaith/krakend-gelf":       "telemetry/gelf",
+	"github_com/devopsfaith/krakend-gologging":  "telemetry/logging",
+	"github_com/devopsfaith/krakend-logstash":   "telemetry/logstash",
+	"github_com/devopsfaith/krakend-metrics":    "telemetry/metrics",
+	"github_com/letgoapp/krakend-influx":        "telemetry/influx",
+	"github_com/devopsfaith/krakend-opencensus": "telemetry/opencensus",
+
+	"github.com/devopsfaith/krakend-lua/router":        "modifier/lua-endpoint",
+	"github.com/devopsfaith/krakend-lua/proxy":         "modifier/lua-proxy",
+	"github.com/devopsfaith/krakend-lua/proxy/backend": "modifier/lua-backend",
+	"github.com/devopsfaith/krakend-martian":           "modifier/martian",
+}
+
+func main() {
+	juju := flag.Bool("juju", false, "map qos/ratelimit/* to the juju namespaces, as krakend-ce v2.2.0 to v2.4.0 did")
+	flag.Parse()
+	if flag.NArg() != 2 {
+		fmt.Fprintln(os.Stderr, "usage: gen [-juju] <config.json> <out.bin>")
+		os.Exit(2)
+	}
+	if *juju {
+		aliases["github.com/devopsfaith/krakend-ratelimit/juju/router"] = "qos/ratelimit/router"
+		aliases["github.com/devopsfaith/krakend-ratelimit/juju/proxy"] = "qos/ratelimit/proxy"
+	}
+	for key, alias := range aliases {
+		config.ExtraConfigAlias[alias] = key
+	}
+
+	cfg, err := config.NewParser().Parse(flag.Arg(0))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "parse:", err)
+		os.Exit(1)
+	}
+	cfg.Normalize()
+
+	s := audit.Parse(&cfg)
+	b, err := audit.Marshal(&s)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "marshal:", err)
+		os.Exit(1)
+	}
+	if err := os.WriteFile(flag.Arg(1), b, 0o644); err != nil {
+		fmt.Fprintln(os.Stderr, "write:", err)
+		os.Exit(1)
+	}
+}

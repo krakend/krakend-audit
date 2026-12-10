@@ -1,0 +1,348 @@
+{
+  "version": 3,
+  "name": "compat payloads",
+  "port": 8080,
+  "timeout": "3s",
+  "debug_endpoint": true,
+  "echo_endpoint": true,
+  "sequential_start": true,
+  "disable_rest": true,
+  "use_h2c": true,
+  "allow_insecure_connections": true,
+  "plugin": {
+    "pattern": ".so",
+    "folder": "./plugins/"
+  },
+  "tls": {
+    "public_key": "./cert.pem",
+    "private_key": "./key.pem",
+    "enable_mtls": true,
+    "disable_system_ca_pool": true,
+    "ca_certs": ["./ca.pem"]
+  },
+  "client_tls": {
+    "allow_insecure_connections": true
+  },
+  "extra_config": {
+    "router": {
+      "return_error_msg": true,
+      "disable_access_log": true,
+      "health_path": "/__health",
+      "auto_options": true,
+      "forwarded_by_client_ip": true,
+      "remote_ip_headers": ["X-Forwarded-For"],
+      "trusted_proxies": ["10.0.0.0/8"],
+      "logger_skip_paths": ["/__health"],
+      "hide_version_header": true,
+      "use_h2c": true
+    },
+    "plugin/http-server": {
+      "name": [
+        "static-filesystem",
+        "basic-auth",
+        "geoip",
+        "redis-ratelimit",
+        "url-rewrite",
+        "virtualhost",
+        "wildcard",
+        "ip-filter",
+        "jwk-aggregator",
+        "my-custom-plugin"
+      ]
+    },
+    "auth/revoker": {
+      "N": 10000000,
+      "P": 0.0000001,
+      "hash_name": "optimal",
+      "TTL": 1500,
+      "port": 1234,
+      "token_keys": ["jti", "sub"],
+      "revoke_server_ping_url": "http://revoke.example.com/ping"
+    },
+    "security/bot-detector": {
+      "allow": ["MyAgent"],
+      "deny": ["a", "b"],
+      "patterns": ["(Pingdom).*", "(facebookexternalhit)/.*", "(Googlebot)/.*"],
+      "cache_size": 1000
+    },
+    "security/http": {
+      "allowed_hosts": ["api.example.com"],
+      "sts_seconds": 300
+    },
+    "security/cors": {
+      "allow_origins": ["*"]
+    },
+    "telemetry/opencensus": {
+      "sample_rate": 100,
+      "reporting_period": 1,
+      "exporters": {
+        "logger": {},
+        "prometheus": {"port": 9091},
+        "jaeger": {"endpoint": "http://jaeger:14268/api/traces", "service_name": "krakend"}
+      }
+    },
+    "telemetry/opentelemetry": {
+      "metric_reporting_period": 30,
+      "trace_sample_rate": 0.25,
+      "exporters": {
+        "otlp": [
+          {"name": "collector", "host": "otel-collector"},
+          {"name": "traces-only", "host": "tempo", "disable_metrics": true}
+        ],
+        "prometheus": [
+          {"name": "local", "port": 9090}
+        ]
+      }
+    },
+    "telemetry/moesif": {
+      "application_id": "PLACEHOLDER",
+      "event_queue_size": 1000000,
+      "batch_size": 1000,
+      "timer_wake_up_seconds": 2
+    },
+    "telemetry/newrelic": {
+      "license": "PLACEHOLDER"
+    },
+    "telemetry/ganalytics": {
+      "track_id": "PLACEHOLDER"
+    },
+    "telemetry/instana": {},
+    "telemetry/logging": {
+      "level": "INFO",
+      "stdout": true
+    },
+    "telemetry/gelf": {
+      "address": "gelf:12201",
+      "enable_tcp": false
+    },
+    "telemetry/logstash": {
+      "enabled": true
+    },
+    "telemetry/metrics": {
+      "collection_time": "60s",
+      "listen_address": ":8090"
+    },
+    "auth/api-keys": {
+      "keys": []
+    },
+    "server/virtualhost": {
+      "hosts": ["api.example.com", "admin.example.com"]
+    },
+    "server/static-filesystem": {
+      "prefix": "/static/",
+      "path": "./static/"
+    },
+    "grpc": {
+      "catalog": ["./grpc/"],
+      "server": {
+        "services": [
+          {"name": "flight.Finder", "methods": []},
+          {"name": "flight.Booker", "methods": []}
+        ]
+      }
+    },
+    "ai/mcp": {
+      "servers": [
+        {"name": "tools", "tools": [{"name": "a"}, {"name": "b"}]},
+        {"name": "more", "tools": [{"name": "c"}]}
+      ]
+    }
+  },
+  "async_agent": [
+    {
+      "name": "agent",
+      "encoding": "json",
+      "consumer": {
+        "topic": "events",
+        "workers": 2,
+        "timeout": "1s"
+      },
+      "connection": {
+        "max_retries": 3
+      },
+      "extra_config": {
+        "async/amqp": {
+          "name": "events",
+          "host": "amqp://guest:guest@rabbitmq:5672/"
+        }
+      },
+      "backend": [
+        {
+          "url_pattern": "/events",
+          "host": ["http://events.example.com"],
+          "encoding": "json",
+          "extra_config": {
+            "qos/ratelimit/proxy": {"max_rate": 5, "capacity": 5},
+            "qos/circuit-breaker": {"interval": 60, "timeout": 10, "max_errors": 1}
+          }
+        }
+      ]
+    }
+  ],
+  "endpoints": [
+    {
+      "endpoint": "/users/{id}",
+      "method": "GET",
+      "output_encoding": "json",
+      "timeout": "2s",
+      "input_query_strings": ["*"],
+      "input_headers": ["*"],
+      "extra_config": {
+        "qos/ratelimit/router": {
+          "max_rate": 100,
+          "client_max_rate": 10,
+          "strategy": "ip"
+        },
+        "auth/validator": {
+          "alg": "RS256",
+          "jwk_url": "https://idp.example.com/jwk"
+        },
+        "auth/signer": {
+          "alg": "HS256",
+          "kid": "sim2",
+          "keys_to_sign": ["access_token"],
+          "jwk_url": "https://idp.example.com/sign"
+        },
+        "proxy": {
+          "sequential": true,
+          "flatmap_filter": [{"type": "move", "args": ["a", "b"]}],
+          "combiner": "custom",
+          "static": {"strategy": "always", "data": {}}
+        },
+        "security/bot-detector": {
+          "deny": ["x"]
+        },
+        "plugin/req-resp-modifier": {
+          "name": ["response-schema-validator", "content-replacer", "other"]
+        },
+        "validation/response-json-schema": {
+          "schema": {"type": "object"},
+          "error": {"body": "invalid", "status": 500, "content_type": "text/plain"}
+        },
+        "modifier/response-headers": {
+          "delete": ["X-Internal"],
+          "add": {"X-Gateway": ["KrakenD"]}
+        },
+        "modifier/response-body": {
+          "modifiers": [
+            {"regexp": {"field": "a", "find": "x", "replace": "y"}},
+            {"literal": {"field": "b", "find": "x", "replace": "y"}},
+            {"upper": {"field": "c"}},
+            {"lower": {"field": "d"}},
+            {"trim": {"field": "e"}}
+          ]
+        },
+        "modifier/lua-proxy": {
+          "pre": "print('pre')",
+          "post": "print('post')"
+        },
+        "modifier/lua-endpoint": {
+          "pre": "print('pre')"
+        },
+        "websocket": {
+          "enable_direct_communication": true,
+          "return_error_details": true,
+          "read_buffer_size": 4096,
+          "write_buffer_size": 4096,
+          "message_buffer_size": 256,
+          "max_message_size": 3200000,
+          "max_retries": 3,
+          "write_wait": "10s",
+          "pong_wait": "60s",
+          "ping_period": "54s",
+          "timeout": "300s",
+          "subprotocols": ["a", "b"]
+        },
+        "auth/basic": {
+          "htpasswd_path": "./.htpasswd"
+        },
+        "auth/api-keys": {
+          "roles": ["admin"]
+        },
+        "ai/mcp": {
+          "server_name": "tools"
+        }
+      },
+      "backend": [
+        {
+          "url_pattern": "/user/{id}",
+          "host": ["http://users.example.com"],
+          "method": "GET",
+          "encoding": "json",
+          "allow": ["id", "name"],
+          "mapping": {"name": "full_name"},
+          "group": "user",
+          "extra_config": {
+            "qos/ratelimit/proxy": {"max_rate": 10, "capacity": 10},
+            "qos/http-cache": {"shared": true, "max_items": 100, "max_size": 1048576},
+            "backend/http/client": {
+              "client_tls": {
+                "allow_insecure_connections": true,
+                "client_certs": [{"certificate": "./client.pem", "private_key": "./client.key"}]
+              }
+            },
+            "plugin/http-client": {"name": "no-redirect"},
+            "modifier/lua-backend": {"pre": "print('pre')"},
+            "modifier/response-body-generator": {"template": "e30="},
+            "qos/circuit-breaker": {"interval": 60, "timeout": 10, "max_errors": 1}
+          }
+        },
+        {
+          "url_pattern": "/user/{id}/orders",
+          "host": ["http://orders.example.com"],
+          "method": "POST",
+          "encoding": "xml",
+          "deny": ["secret"],
+          "target": "data",
+          "is_collection": true,
+          "extra_config": {
+            "backend/static-filesystem": {"directory_listing": false, "path": "./fallback/"},
+            "ai/llm": {
+              "openai": {
+                "v1": {"input_template": "./in.tmpl", "output_template": "./out.tmpl"}
+              }
+            }
+          }
+        },
+        {
+          "url_pattern": "/flight.Finder/FindFlight",
+          "host": ["grpc.example.com:4242"],
+          "method": "GET",
+          "encoding": "rss",
+          "extra_config": {
+            "backend/grpc": {"use_request_body": true}
+          }
+        }
+      ]
+    },
+    {
+      "endpoint": "/files/*",
+      "method": "POST",
+      "output_encoding": "no-op",
+      "backend": [
+        {
+          "url_pattern": "/files",
+          "host": ["http://files.example.com"],
+          "encoding": "no-op"
+        }
+      ]
+    },
+    {
+      "endpoint": "/__catchall",
+      "output_encoding": "string",
+      "input_query_strings": ["q"],
+      "backend": [
+        {
+          "url_pattern": "/a",
+          "host": ["http://a.example.com"],
+          "encoding": "safejson"
+        },
+        {
+          "url_pattern": "/b",
+          "host": ["http://b.example.com"],
+          "encoding": "fast-json"
+        }
+      ]
+    }
+  ]
+}
