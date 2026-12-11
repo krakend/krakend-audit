@@ -62,40 +62,6 @@ func hasDeprecatedServerPlugin(pluginName string) func(s *Service) bool {
 	}
 }
 
-func hasDeprecatedClientPlugin(pluginName string) func(s *Service) bool {
-	return func(s *Service) bool {
-		compID := parseClientPlugin(pluginName)
-		for _, ep := range s.Endpoints {
-			for _, b := range ep.Backends {
-				comp, ok := b.Components[PluginClientNamespace]
-				if ok && len(comp) > 0 && comp[0] == compID {
-					return true
-				}
-			}
-		}
-		return false
-	}
-}
-
-func hasDeprecatedReqRespPlugin(pluginName string) func(s *Service) bool {
-	return func(s *Service) bool {
-		id := parseRespReqPlugin(pluginName)
-		for _, ep := range s.Endpoints {
-			comp, ok := ep.Components[PluginModifierNamespace]
-			if ok && hasBit(comp[0], id) {
-				return true
-			}
-			for _, b := range ep.Backends {
-				comp, ok := b.Components[PluginModifierNamespace]
-				if ok && hasBit(comp[0], id) {
-					return true
-				}
-			}
-		}
-		return false
-	}
-}
-
 func hasApiKeys(s *Service) bool {
 	_, ok := s.Components["auth/api-keys"]
 	return ok
@@ -420,7 +386,9 @@ func hasUnlimitedCache(s *Service) bool {
 			if !ok {
 				continue
 			}
-			if !hasBit(cache[0], 1) || !hasBit(cache[0], 2) {
+			// a qos/http-cache that is not an object is stored as an empty
+			// slice, and krakend-httpcache falls back to an unbounded cache
+			if len(cache) == 0 || !hasBit(cache[0], 1) || !hasBit(cache[0], 2) {
 				return true
 			}
 		}

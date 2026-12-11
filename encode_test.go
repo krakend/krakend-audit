@@ -42,6 +42,47 @@ func TestMarshal(t *testing.T) {
 	}
 }
 
+func TestUnmarshal_emptyEndpointsAndAgents(t *testing.T) {
+	in := Service{
+		Details:   []int{0},
+		Endpoints: []Endpoint{{Details: []int{0}}},
+		Agents:    []Agent{{Details: []int{0}}},
+	}
+	b, err := Marshal(&in)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var out Service
+	if err := Unmarshal(b, &out); err != nil {
+		t.Fatal(err)
+	}
+
+	if e := out.Endpoints[0]; e.Backends == nil || e.Components == nil {
+		t.Errorf("endpoint not normalized: %+v", e)
+	}
+	if a := out.Agents[0]; a.Backends == nil || a.Components == nil {
+		t.Errorf("agent not normalized: %+v", a)
+	}
+}
+
+// Marshal clones the components, so a nil backend Components can't survive a
+// round trip; call normalize directly to cover the backend loops.
+func TestNormalize_backendComponents(t *testing.T) {
+	s := Service{
+		Endpoints: []Endpoint{{Backends: []Backend{{Details: []int{0}}}}},
+		Agents:    []Agent{{Backends: []Backend{{Details: []int{0}}}}},
+	}
+	s.normalize()
+
+	if b := s.Endpoints[0].Backends[0]; b.Components == nil {
+		t.Errorf("endpoint backend not normalized: %+v", b)
+	}
+	if b := s.Agents[0].Backends[0]; b.Components == nil {
+		t.Errorf("agent backend not normalized: %+v", b)
+	}
+}
+
 func generateCfg() *config.ServiceConfig {
 	cfg := &config.ServiceConfig{
 		SequentialStart: true,

@@ -81,3 +81,41 @@ func ExampleAudit_cb() {
 	// 07: 4.2.1 MEDIUM  	Implement a telemetry system for tracing for monitoring and troubleshooting.
 	// 08: 4.3.1 MEDIUM  	Use the improved logging component for better log parsing.
 }
+
+// ExampleAudit_v3 lists every recommendation for tests/v3-base.json today.
+// Some are known to be wrong on v3 configs (4.1.1 ignores OpenTelemetry
+// metrics, 5.1.7 ignores proxy strategy).
+func ExampleAudit_v3() {
+	cfg, err := parseV3Fixture("./tests/v3-base.json")
+	if err != nil {
+		fmt.Println(err.Error())
+		return
+	}
+
+	levels := []string{SeverityCritical, SeverityHigh, SeverityMedium, SeverityLow}
+
+	result, err := Audit(&cfg, nil, levels)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+
+	for i, r := range result.Recommendations {
+		fmt.Printf("%02d: %s %s  \t%s\n", i, r.Rule, r.Severity, r.Message)
+	}
+
+	// output:
+	// 00: 1.2.1 HIGH  	Prioritize using JWT for endpoint authorization to ensure security.
+	// 01: 2.1.7 HIGH  	Enable HTTP security header checks (security/http).
+	// 02: 2.1.8 HIGH  	Avoid clear text communication (h2c).
+	// 03: 2.2.2 HIGH  	Enable CORS.
+	// 04: 2.2.3 HIGH  	Avoid passing all input headers to the backend.
+	// 05: 2.3.1 MEDIUM  	Limit the amount of cacheable content.
+	// 06: 3.1.3 HIGH  	Protect your backends with a circuit breaker.
+	// 07: 3.3.1 LOW  	Set timeouts to below 3 seconds for improved performance.
+	// 08: 3.3.2 MEDIUM  	Set timeouts to below 5 seconds for improved performance.
+	// 09: 4.1.1 MEDIUM  	Implement a telemetry system for collecting metrics for monitoring and troubleshooting.
+	// 10: 4.3.1 MEDIUM  	Use the improved logging component for better log parsing.
+	// 11: 5.1.2 LOW  	Disable the /__debug/ endpoint for added security.
+	// 12: 5.1.3 LOW  	Disable the /__echo/ endpoint for added security.
+}
