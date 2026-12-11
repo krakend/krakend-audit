@@ -84,10 +84,7 @@ func ExampleAudit_cb() {
 
 // ExampleAudit_v3 lists every recommendation for tests/v3-base.json today.
 // Some are known to be wrong on v3 configs (4.1.1 ignores OpenTelemetry
-// metrics, 5.1.7 ignores proxy strategy). The stories "Fix rules that are
-// wrong on v3 configs", "Update already-parsed components to v3", "Deprecation
-// rules and alias table for v3" and "New audit rules from captured data" are
-// expected to change this output.
+// metrics, 5.1.7 ignores proxy strategy).
 func ExampleAudit_v3() {
 	cfg, err := parseV3Fixture("./tests/v3-base.json")
 	if err != nil {

@@ -22,6 +22,22 @@
     "min_version": "TLS12"
   },
   "extra_config": {
+    "plugin": {
+      "pattern": ".so",
+      "folder": "./plugins/"
+    },
+    "plugin/http-server": {
+      "plugins": [
+        {
+          "name": "basic-auth",
+          "config": {}
+        },
+        {
+          "name": "static-filesystem",
+          "config": {}
+        }
+      ]
+    },
     "router": {
       "error_body": {
         "404": {
@@ -192,6 +208,14 @@
         "page"
       ],
       "extra_config": {
+        "plugin/req-resp-modifier": {
+          "plugins": [
+            {
+              "name": "content-replacer",
+              "config": {}
+            }
+          ]
+        },
         "proxy": {
           "strategy": "sequential"
         },
@@ -279,6 +303,10 @@
           "group": "orders",
           "is_collection": true,
           "extra_config": {
+            "plugin/http-client": {
+              "name": "http-logger",
+              "config": {}
+            },
             "qos/http-cache": {
               "max_items": 1000,
               "max_size": 1048576

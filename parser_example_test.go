@@ -488,11 +488,10 @@ func parseV3Fixture(path string) (config.ServiceConfig, error) {
 
 // ExampleParse_v3 records what Parse makes of tests/v3-base.json today. Some
 // values are known to be wrong: router.error_body (bit 0) is lost, proxy
-// strategy is ignored, telemetry/moesif reads 0 in every slot, and
-// sequential_start is missing because lura's JSON parser does not read it.
-// The stories "Update already-parsed components to v3", "Fix rules that are
-// wrong on v3 configs", "Traverse workflows and agent backends" and the
-// "Capture ..." stories are expected to change this output.
+// strategy is ignored, telemetry/moesif reads 0 in every slot,
+// plugin/http-server and plugin/req-resp-modifier are missing because their
+// v3 plugins list is not read, and sequential_start is missing because lura's
+// JSON parser does not read it.
 func ExampleParse_v3() {
 	cfg, err := parseV3Fixture("./tests/v3-base.json")
 	if err != nil {
@@ -507,7 +506,7 @@ func ExampleParse_v3() {
 	// output:
 	// {
 	//   "d": [
-	//     3172
+	//     3173
 	//   ],
 	//   "a": [
 	//     {
@@ -566,6 +565,9 @@ func ExampleParse_v3() {
 	//             5184
 	//           ],
 	//           "c": {
+	//             "plugin/http-client": [
+	//               2
+	//             ],
 	//             "qos/http-cache": [
 	//               6
 	//             ]
@@ -698,6 +700,7 @@ func ExampleParse_v3() {
 	//     "modifier/response-headers": [
 	//       3
 	//     ],
+	//     "plugin": [],
 	//     "router": [
 	//       204828
 	//     ],
