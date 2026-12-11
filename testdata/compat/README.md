@@ -8,7 +8,7 @@ Gateways older than KrakenD 3 still send audit payloads built by old releases of
 
 ## The rule
 
-Every change must keep `TestUnmarshal_compat` green. Never edit or regenerate a `.bin`: it is what those gateways send. A golden change is a breaking change unless the PR explains why it isn't. The planned `normalize()` fix that fills nil `Backends` and `Components` should leave these goldens as they are, since none of these payloads decodes with a `null` in them. When a change is justified, rewrite the goldens with:
+Every change must keep `TestUnmarshal_compat` green. Never edit or regenerate a `.bin`: it is what those gateways send. A golden change is a breaking change unless the PR explains why it isn't. The `normalize()` fix that fills nil `Backends` and `Components` left these goldens as they are, since none of these payloads decodes with a `null` in them. When a change is justified, rewrite the goldens with:
 
 ```bash
 go test -run TestUnmarshal_compat -update .

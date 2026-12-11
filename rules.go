@@ -62,40 +62,6 @@ func hasDeprecatedServerPlugin(pluginName string) func(s *Service) bool {
 	}
 }
 
-func hasDeprecatedClientPlugin(pluginName string) func(s *Service) bool {
-	return func(s *Service) bool {
-		compID := parseClientPlugin(pluginName)
-		for _, ep := range s.Endpoints {
-			for _, b := range ep.Backends {
-				comp, ok := b.Components[PluginClientNamespace]
-				if ok && len(comp) > 0 && comp[0] == compID {
-					return true
-				}
-			}
-		}
-		return false
-	}
-}
-
-func hasDeprecatedReqRespPlugin(pluginName string) func(s *Service) bool {
-	return func(s *Service) bool {
-		id := parseRespReqPlugin(pluginName)
-		for _, ep := range s.Endpoints {
-			comp, ok := ep.Components[PluginModifierNamespace]
-			if ok && hasBit(comp[0], id) {
-				return true
-			}
-			for _, b := range ep.Backends {
-				comp, ok := b.Components[PluginModifierNamespace]
-				if ok && hasBit(comp[0], id) {
-					return true
-				}
-			}
-		}
-		return false
-	}
-}
-
 func hasApiKeys(s *Service) bool {
 	_, ok := s.Components["auth/api-keys"]
 	return ok
@@ -417,7 +383,7 @@ func hasUnlimitedCache(s *Service) bool {
 	for _, e := range s.Endpoints {
 		for _, b := range e.Backends {
 			cache, ok := b.Components[httpcache.Namespace]
-			if !ok {
+			if !ok || len(cache) == 0 {
 				continue
 			}
 			if !hasBit(cache[0], 1) || !hasBit(cache[0], 2) {

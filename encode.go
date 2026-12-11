@@ -173,7 +173,10 @@ func (s *Service) normalize() { // skipcq: GO-R1005, GO-W1029
 		}
 	}
 
-	for _, e := range s.Endpoints {
+	// range by index: the nil checks below must update the slice elements,
+	// not copies of them
+	for i := range s.Endpoints {
+		e := &s.Endpoints[i]
 		if e.Backends == nil {
 			e.Backends = []Backend{}
 		}
@@ -191,7 +194,8 @@ func (s *Service) normalize() { // skipcq: GO-R1005, GO-W1029
 			}
 		}
 
-		for _, b := range e.Backends {
+		for j := range e.Backends {
+			b := &e.Backends[j]
 			if b.Components == nil {
 				b.Components = Component{}
 			}
@@ -208,7 +212,8 @@ func (s *Service) normalize() { // skipcq: GO-R1005, GO-W1029
 		}
 	}
 
-	for _, a := range s.Agents {
+	for i := range s.Agents {
+		a := &s.Agents[i]
 		if a.Backends == nil {
 			a.Backends = []Backend{}
 		}
@@ -226,7 +231,8 @@ func (s *Service) normalize() { // skipcq: GO-R1005, GO-W1029
 			}
 		}
 
-		for _, b := range a.Backends {
+		for j := range a.Backends {
+			b := &a.Backends[j]
 			if b.Components == nil {
 				b.Components = Component{}
 			}

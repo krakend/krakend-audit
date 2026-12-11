@@ -8,6 +8,7 @@ import (
 	cors "github.com/krakend/krakend-cors/v3"
 	gelf "github.com/krakend/krakend-gelf/v3"
 	gologging "github.com/krakend/krakend-gologging/v3"
+	httpcache "github.com/krakend/krakend-httpcache/v3"
 	httpsecure "github.com/krakend/krakend-httpsecure/v3"
 	jose "github.com/krakend/krakend-jose/v3"
 	logstash "github.com/krakend/krakend-logstash/v3"
@@ -296,5 +297,24 @@ func Test_hasAllEndpointsAsNoop(t *testing.T) {
 
 	if !hasAllEndpointsAsNoop(&Service{Endpoints: []Endpoint{{Details: []int{1}}}}) {
 		t.Error("false negative")
+	}
+}
+
+func Test_hasUnlimitedCache(t *testing.T) {
+	withCache := func(v []int) *Service {
+		return &Service{Endpoints: []Endpoint{{Backends: []Backend{{Components: Component{httpcache.Namespace: v}}}}}}
+	}
+
+	if !hasUnlimitedCache(withCache([]int{1})) {
+		t.Error("false negative")
+	}
+
+	if hasUnlimitedCache(withCache([]int{6})) {
+		t.Error("false positive")
+	}
+
+	// a qos/http-cache that is not an object is parsed as an empty slice
+	if hasUnlimitedCache(withCache([]int{})) {
+		t.Error("false positive on an empty component")
 	}
 }

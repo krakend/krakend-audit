@@ -1,0 +1,412 @@
+{
+  "$schema": "https://www.krakend.io/schema/v3.0/krakend.json",
+  "version": 4,
+  "name": "v3 baseline",
+  "port": 8080,
+  "timeout": "3s",
+  "debug_endpoint": true,
+  "echo_endpoint": true,
+  "use_h2c": true,
+  "sequential_start": true,
+  "tls": {
+    "keys": [
+      {
+        "public_key": "./certs/cert.pem",
+        "private_key": "./certs/key.pem"
+      }
+    ],
+    "min_version": "TLS13"
+  },
+  "client_tls": {
+    "allow_insecure_connections": false,
+    "min_version": "TLS12"
+  },
+  "extra_config": {
+    "router": {
+      "error_body": {
+        "404": {
+          "msg": "not found"
+        },
+        "405": {
+          "msg": "method not allowed"
+        }
+      },
+      "disable_access_log": true,
+      "health_path": "/health",
+      "return_error_msg": true,
+      "hide_version_header": true,
+      "logger_skip_paths": [
+        "/health"
+      ],
+      "trusted_proxies": [
+        "10.0.0.0/8"
+      ]
+    },
+    "auth/revoker": {
+      "hash_name": "optimal",
+      "N": 10000000,
+      "P": 1e-7,
+      "TTL": 1500,
+      "port": 1234,
+      "token_keys": [
+        "jti"
+      ]
+    },
+    "security/bot-detector": {
+      "allow": [
+        "MyAndroidClient/1.0"
+      ],
+      "deny": [
+        "a",
+        "b"
+      ],
+      "patterns": [
+        "(Pingdom.com_bot_version_).*"
+      ],
+      "cache_size": 10000
+    },
+    "telemetry/opentelemetry": {
+      "service_name": "v3-baseline",
+      "metric_reporting_period": 30,
+      "trace_sample_rate": 0.25,
+      "exporters": {
+        "otlp": [
+          {
+            "name": "collector",
+            "host": "otel-collector",
+            "port": 4317,
+            "disable_metrics": true
+          }
+        ],
+        "prometheus": [
+          {
+            "name": "local",
+            "port": 9091
+          }
+        ]
+      }
+    },
+    "grpc": {
+      "catalog": [
+        "./grpc/defs"
+      ],
+      "server": {
+        "services": [
+          {
+            "name": "flight_finder.Flights",
+            "methods": [
+              {
+                "name": "FindFlight",
+                "backend": [
+                  {
+                    "host": [
+                      "http://flights:8000"
+                    ],
+                    "url_pattern": "/flights"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "modifier/lua-endpoint": {
+      "sources": [
+        "./lua/router.lua"
+      ],
+      "pre": "pre_router()"
+    },
+    "modifier/response-headers": {
+      "delete": [
+        "Server"
+      ],
+      "add": {
+        "X-Gateway": [
+          "krakend"
+        ]
+      }
+    },
+    "ai/mcp": {
+      "servers": [
+        {
+          "name": "catalog",
+          "title": "Catalog",
+          "version": "1.0.0",
+          "tools": [
+            {
+              "name": "find_product",
+              "title": "Find product",
+              "description": "Finds a product by name",
+              "workflow": {
+                "endpoint": "/find",
+                "backend": [
+                  {
+                    "host": [
+                      "http://catalog:8000"
+                    ],
+                    "url_pattern": "/products"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "list_categories",
+              "title": "List categories",
+              "description": "Lists the product categories",
+              "workflow": {
+                "endpoint": "/categories",
+                "backend": [
+                  {
+                    "host": [
+                      "http://catalog:8000"
+                    ],
+                    "url_pattern": "/categories"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "telemetry/moesif": {
+      "application_id": "fake-application-id",
+      "user_id_headers": [
+        "X-User-Id"
+      ],
+      "event_queue_size": 50000,
+      "batch_size": 100,
+      "timer_wake_up_seconds": 5
+    }
+  },
+  "endpoints": [
+    {
+      "endpoint": "/v3/users/{id}",
+      "method": "GET",
+      "timeout": "2s",
+      "input_headers": [
+        "Authorization"
+      ],
+      "input_query_strings": [
+        "page"
+      ],
+      "extra_config": {
+        "proxy": {
+          "strategy": "sequential"
+        },
+        "qos/ratelimit/router": {
+          "max_rate": 100,
+          "client_max_rate": 10,
+          "strategy": "ip"
+        },
+        "modifier/lua-proxy": {
+          "sources": [
+            "./lua/proxy.lua"
+          ],
+          "pre": "pre_proxy()",
+          "post": "post_proxy()"
+        },
+        "modifier/response-body": {
+          "modifiers": [
+            {
+              "upper": {
+                "field": "name"
+              }
+            },
+            {
+              "regexp": {
+                "field": "email",
+                "find": "@.*",
+                "replace": "@example.com"
+              }
+            }
+          ]
+        },
+        "validation/response-json-schema": {
+          "schema": {
+            "type": "object",
+            "required": [
+              "id"
+            ]
+          },
+          "error": {
+            "status": 502,
+            "body": "invalid response",
+            "content_type": "text/plain"
+          }
+        }
+      },
+      "backend": [
+        {
+          "host": [
+            "http://users:8000"
+          ],
+          "url_pattern": "/users/{id}",
+          "allow": [
+            "id",
+            "name",
+            "email"
+          ],
+          "group": "user",
+          "extra_config": {
+            "modifier/lua-backend": {
+              "sources": [
+                "./lua/backend.lua"
+              ],
+              "post": "post_backend()"
+            },
+            "qos/http-cache": {
+              "shared": true
+            },
+            "backend/http/client": {
+              "client_tls": {
+                "client_certs": [
+                  {
+                    "certificate": "./certs/client.pem",
+                    "private_key": "./certs/client-key.pem"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "host": [
+            "http://orders:8000"
+          ],
+          "url_pattern": "/orders",
+          "group": "orders",
+          "is_collection": true,
+          "extra_config": {
+            "qos/http-cache": {
+              "max_items": 1000,
+              "max_size": 1048576
+            }
+          }
+        }
+      ]
+    },
+    {
+      "endpoint": "/v3/ws",
+      "input_headers": [
+        "*"
+      ],
+      "extra_config": {
+        "websocket": {
+          "input_headers": [
+            "Cookie"
+          ],
+          "connect_event": true,
+          "disconnect_event": true,
+          "read_buffer_size": 4096,
+          "write_buffer_size": 4096,
+          "message_buffer_size": 512,
+          "max_message_size": 3200000,
+          "write_wait": "10s",
+          "pong_wait": "60s",
+          "ping_period": "54s",
+          "max_retries": 3,
+          "backoff_strategy": "exponential",
+          "timeout": "5m",
+          "subprotocols": [
+            "chat"
+          ]
+        }
+      },
+      "backend": [
+        {
+          "host": [
+            "ws://chat:8888"
+          ],
+          "url_pattern": "/ws",
+          "disable_host_sanitize": true
+        }
+      ]
+    },
+    {
+      "endpoint": "/v3/mcp",
+      "method": "POST",
+      "extra_config": {
+        "ai/mcp": {
+          "server_name": "catalog"
+        }
+      },
+      "backend": [
+        {
+          "host": [
+            "http://localhost:8080"
+          ],
+          "url_pattern": "/__mcp"
+        }
+      ]
+    },
+    {
+      "endpoint": "/v3/chat",
+      "method": "POST",
+      "timeout": "30s",
+      "backend": [
+        {
+          "host": [
+            "https://api.openai.com"
+          ],
+          "url_pattern": "/v1/responses",
+          "method": "POST",
+          "extra_config": {
+            "ai/llm": {
+              "openai": {
+                "v1": {
+                  "credentials": "fake-credentials",
+                  "input_template": "./templates/input.tmpl",
+                  "variables": {
+                    "model": "gpt-5"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "async_agent": [
+    {
+      "name": "orders-consumer",
+      "encoding": "json",
+      "consumer": {
+        "topic": "orders.*",
+        "workers": 4,
+        "timeout": "1s"
+      },
+      "connection": {
+        "max_retries": 10,
+        "backoff_strategy": "exponential"
+      },
+      "extra_config": {
+        "async/amqp": {
+          "name": "orders",
+          "host": "amqp://guest:guest@rabbitmq:5672/",
+          "exchange": "orders",
+          "durable": true
+        }
+      },
+      "backend": [
+        {
+          "host": [
+            "http://orders:8000"
+          ],
+          "url_pattern": "/orders/process",
+          "method": "POST",
+          "extra_config": {
+            "modifier/lua-backend": {
+              "sources": [
+                "./lua/agent.lua"
+              ],
+              "pre": "pre_agent()"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
