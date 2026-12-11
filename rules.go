@@ -383,10 +383,12 @@ func hasUnlimitedCache(s *Service) bool {
 	for _, e := range s.Endpoints {
 		for _, b := range e.Backends {
 			cache, ok := b.Components[httpcache.Namespace]
-			if !ok || len(cache) == 0 {
+			if !ok {
 				continue
 			}
-			if !hasBit(cache[0], 1) || !hasBit(cache[0], 2) {
+			// a qos/http-cache that is not an object is stored as an empty
+			// slice, and krakend-httpcache falls back to an unbounded cache
+			if len(cache) == 0 || !hasBit(cache[0], 1) || !hasBit(cache[0], 2) {
 				return true
 			}
 		}

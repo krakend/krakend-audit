@@ -313,8 +313,9 @@ func Test_hasUnlimitedCache(t *testing.T) {
 		t.Error("false positive")
 	}
 
-	// a qos/http-cache that is not an object is parsed as an empty slice
-	if hasUnlimitedCache(withCache([]int{})) {
-		t.Error("false positive on an empty component")
+	// a qos/http-cache that is not an object is parsed as an empty slice, and
+	// krakend-httpcache runs an unbounded cache for it
+	if !hasUnlimitedCache(withCache([]int{})) {
+		t.Error("false negative on an empty component")
 	}
 }
