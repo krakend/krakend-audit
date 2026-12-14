@@ -1,6 +1,7 @@
 package audit
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/luraproject/lura/v3/config"
@@ -18,7 +19,9 @@ func TestParse(t *testing.T) {
 	cfg.TLS.DisableSystemCaPool = true
 	cfg.TLS.CaCerts = []string{"path/to/cacert"}
 	cfg.ExtraConfig[router.Namespace] = map[string]interface{}{
-		"error_body":                        true,
+		"error_body": map[string]interface{}{
+			"404": map[string]interface{}{"msg": "not found"},
+		},
 		"disable_health":                    true,
 		"disable_access_log":                true,
 		"health_path":                       "/health",
@@ -52,13 +55,18 @@ func TestParse(t *testing.T) {
 		t.Errorf("unexpected number of agents. have: %d, want: %d", len(result.Agents), len(cfg.AsyncAgents))
 	}
 
-	if len(result.Details) != 1 {
-		t.Errorf("unexpected number of details. have: %d, want: 1", len(result.Details))
+	if len(result.Details) != 3 {
+		t.Errorf("unexpected number of details. have: %d, want: 3", len(result.Details))
 		return
 	}
 
 	if result.Details[0] != 8124 {
 		t.Errorf("unexpected service details. have: %d, want: 4028", result.Details[0])
+	}
+
+	// every router flag set above, from RouterErrorBody to RouterHideVersionHeader
+	if r := result.Components[router.Namespace]; len(r) != 1 || r[0] != 1<<(RouterHideVersionHeader+1)-1 {
+		t.Errorf("unexpected router component. have: %v, want: [%d]", r, 1<<(RouterHideVersionHeader+1)-1)
 	}
 
 	if len(result.Endpoints[0].Details) != 6 {
@@ -101,6 +109,23 @@ func Test_parseProxy(t *testing.T) {
 	}
 }
 
+func TestParseRouter_errorBodyAndGzipProfile(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		cfg  config.ExtraConfig
+		want int
+	}{
+		{"error_body before v3", config.ExtraConfig{"error_body": true}, addBit(0, RouterErrorBody)},
+		{"empty error_body", config.ExtraConfig{"error_body": map[string]interface{}{}}, 0},
+		{"gzip_profile balanced", config.ExtraConfig{"gzip_profile": "balanced"}, 0},
+		{"gzip_profile compression", config.ExtraConfig{"gzip_profile": "compression"}, addBit(0, RouterGzipProfileCompression)},
+	} {
+		if got := parseRouter(tc.cfg); got != tc.want {
+			t.Errorf("%s: have %d, want %d", tc.name, got, tc.want)
+		}
+	}
+}
+
 func Test_parseComponents_authBasic(t *testing.T) {
 	c := parseComponents(config.ExtraConfig{"auth/basic": map[string]interface{}{}})
 	if v := c["auth/basic"]; len(v) != 1 || v[0] != 1<<AuthBasicConfigured {
@@ -110,5 +135,39 @@ func Test_parseComponents_authBasic(t *testing.T) {
 	c = parseComponents(config.ExtraConfig{"auth/basic": true})
 	if v, ok := c["auth/basic"]; !ok || len(v) != 0 {
 		t.Errorf("unexpected auth/basic for a non object: %v", v)
+	}
+}
+
+func TestParseLLM_alibabaWithOpenAIFormat(t *testing.T) {
+	got := parseLLM(map[string]interface{}{
+		"alibaba": map[string]interface{}{"v1": map[string]interface{}{}},
+		"format":  "openai",
+	})
+	want := []int{addBit(0, 5), 0, 0, 1, addBit(0, AiLLMFormatOpenAI)}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("have %v, want %v", got, want)
+	}
+}
+
+// TestProxyBits_unique guards against two proxy settings sharing a bit, which
+// git doesn't flag when two branches append to the list at the same time.
+func TestProxyBits_unique(t *testing.T) {
+	seen := map[int]string{}
+	for name, bit := range map[string]int{
+		"sequential":                   ProxySequential,
+		"flatmap_filter":               1,
+		"shadow":                       2,
+		"combiner":                     3,
+		"static":                       4,
+		"fallback":                     ProxyFallback,
+		"decompress_gzip":              ProxyDecompressGzip,
+		"max_payload":                  ProxyMaxPayload,
+		"sequential_propagated_params": ProxySequentialPropagatedParams,
+		"force_sandboxed_request":      ProxyForceSandboxedRequest,
+	} {
+		if other, ok := seen[bit]; ok {
+			t.Errorf("%s and %s share bit %d", name, other, bit)
+		}
+		seen[bit] = name
 	}
 }

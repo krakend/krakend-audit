@@ -41,9 +41,14 @@ func hasBasicAuth(s *Service) bool {
 	return false
 }
 
-func hasTelemetryMissingName(_ *Service) bool {
-	// TODO: implement this check
-	return false
+func hasTelemetryMissingName(s *Service) bool {
+	if hasBit(s.Details[0], ServiceHasName) {
+		return false
+	}
+	if otel, ok := s.Components["telemetry/opentelemetry"]; ok {
+		return len(otel) <= OtelSlotServiceName || otel[OtelSlotServiceName] == 0
+	}
+	return !hasNoMetrics(s)
 }
 
 func hasDeprecatedServerPlugin(pluginName string) func(s *Service) bool {

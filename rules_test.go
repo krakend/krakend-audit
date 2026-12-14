@@ -267,6 +267,30 @@ func Test_hasNoMetrics(t *testing.T) {
 	}
 }
 
+func Test_hasTelemetryMissingName(t *testing.T) {
+	named := addBit(0, ServiceHasName)
+	otelNamed := []int{30, 25, 0, 1, 1, 1}
+	otelUnnamed := []int{30, 25, 0, 1, 1, 0}
+	otelOld := []int{30, 25, 0, 1, 1}
+	for _, tc := range []struct {
+		name string
+		s    Service
+		want bool
+	}{
+		{"no telemetry", Service{Details: []int{0}, Components: Component{}}, false},
+		{"otel without names", Service{Details: []int{0}, Components: Component{"telemetry/opentelemetry": otelUnnamed}}, true},
+		{"otel without service_name slot", Service{Details: []int{0}, Components: Component{"telemetry/opentelemetry": otelOld}}, true},
+		{"otel with service_name", Service{Details: []int{0}, Components: Component{"telemetry/opentelemetry": otelNamed}}, false},
+		{"otel with root name", Service{Details: []int{named}, Components: Component{"telemetry/opentelemetry": otelUnnamed}}, false},
+		{"metrics without name", Service{Details: []int{0}, Components: Component{metrics.Namespace: []int{}}}, true},
+		{"metrics with root name", Service{Details: []int{named}, Components: Component{metrics.Namespace: []int{}}}, false},
+	} {
+		if got := hasTelemetryMissingName(&tc.s); got != tc.want {
+			t.Errorf("%s: have %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 func Test_hasSeveralTelemetryComponents(t *testing.T) {
 	if hasSeveralTelemetryComponents(&Service{Components: Component{metrics.Namespace: []int{1 << 17}}}) {
 		t.Error("false positive")
