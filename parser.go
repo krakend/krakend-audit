@@ -286,6 +286,13 @@ func parseComponents(cfg config.ExtraConfig) Component { // skipcq: GO-R1005
 
 			components[c] = []int{parseProxy(cfg)}
 
+		case "auth/basic":
+			if _, ok := v.(map[string]interface{}); !ok {
+				components[c] = []int{}
+				continue
+			}
+			components[c] = []int{addBit(0, AuthBasicConfigured)}
+
 		case router.Namespace:
 			cfg, ok := v.(map[string]interface{})
 			if !ok {
@@ -804,9 +811,15 @@ func parseRouter(cfg config.ExtraConfig) int { // skipcq: GO-R1005
 
 func parseProxy(cfg config.ExtraConfig) int {
 	res := 0
+	// strategy replaces the deprecated sequential flag, which is ignored when
+	// strategy is set
+	strategy, hasStrategy := cfg["strategy"].(string)
 	v, ok := cfg["sequential"].(bool)
-	if ok && v {
-		res = addBit(res, 0)
+	if strategy == "sequential" || (!hasStrategy && ok && v) {
+		res = addBit(res, ProxySequential)
+	}
+	if strategy == "fallback" {
+		res = addBit(res, ProxyFallback)
 	}
 
 	if _, ok := cfg["flatmap_filter"]; ok {

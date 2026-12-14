@@ -165,6 +165,18 @@ const (
 	BackendComponentHTTPClientCerts
 )
 
+// Bits of slot 0 of the proxy component. Bits 1 to 4 are flatmap_filter,
+// shadow, combiner and static.
+const (
+	ProxySequential = 0
+	ProxyFallback   = 5
+)
+
+// Bits of slot 0 of the auth/basic component
+const (
+	AuthBasicConfigured = iota
+)
+
 const (
 	PluginServiceNamespace  = "plugin"
 	PluginHandlerNamespace  = "plugin/http-server"

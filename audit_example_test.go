@@ -40,13 +40,12 @@ func ExampleAudit() {
 	// 09: 3.3.2 MEDIUM  	Set timeouts to below 5 seconds for improved performance.
 	// 10: 3.3.3 HIGH  	Set timeouts to below 30 seconds for improved performance.
 	// 11: 3.3.4 CRITICAL  	Set timeouts to below 1 minute for improved performance.
-	// 12: 4.1.1 MEDIUM  	Implement a telemetry system for collecting metrics for monitoring and troubleshooting.
-	// 13: 4.1.3 HIGH  	Avoid duplicating telemetry options to prevent system overload.
-	// 14: 4.3.1 MEDIUM  	Use the improved logging component for better log parsing.
-	// 15: 5.1.5 MEDIUM  	Declare explicit endpoints instead of using /__catchall.
-	// 16: 5.1.6 MEDIUM  	Avoid using multiple write methods in endpoint definitions.
-	// 17: 5.1.7 MEDIUM  	Avoid using sequential proxy.
-	// 18: 7.3.1 MEDIUM  	Avoid using 'private_key' and 'public_key' and use the 'keys' array.
+	// 12: 4.1.3 HIGH  	Avoid duplicating telemetry options to prevent system overload.
+	// 13: 4.3.1 MEDIUM  	Use the improved logging component for better log parsing.
+	// 14: 5.1.5 MEDIUM  	Declare explicit endpoints instead of using /__catchall.
+	// 15: 5.1.6 MEDIUM  	Avoid using multiple write methods in endpoint definitions.
+	// 16: 5.1.7 MEDIUM  	Avoid using sequential proxy.
+	// 17: 7.3.1 MEDIUM  	Avoid using 'private_key' and 'public_key' and use the 'keys' array.
 }
 
 func ExampleAudit_cb() {
@@ -83,8 +82,6 @@ func ExampleAudit_cb() {
 }
 
 // ExampleAudit_v3 lists every recommendation for tests/v3-base.json today.
-// Some are known to be wrong on v3 configs (4.1.1 ignores OpenTelemetry
-// metrics, 5.1.7 ignores proxy strategy).
 func ExampleAudit_v3() {
 	cfg, err := parseV3Fixture("./tests/v3-base.json")
 	if err != nil {
@@ -114,8 +111,8 @@ func ExampleAudit_v3() {
 	// 06: 3.1.3 HIGH  	Protect your backends with a circuit breaker.
 	// 07: 3.3.1 LOW  	Set timeouts to below 3 seconds for improved performance.
 	// 08: 3.3.2 MEDIUM  	Set timeouts to below 5 seconds for improved performance.
-	// 09: 4.1.1 MEDIUM  	Implement a telemetry system for collecting metrics for monitoring and troubleshooting.
-	// 10: 4.3.1 MEDIUM  	Use the improved logging component for better log parsing.
-	// 11: 5.1.2 LOW  	Disable the /__debug/ endpoint for added security.
-	// 12: 5.1.3 LOW  	Disable the /__echo/ endpoint for added security.
+	// 09: 4.3.1 MEDIUM  	Use the improved logging component for better log parsing.
+	// 10: 5.1.2 LOW  	Disable the /__debug/ endpoint for added security.
+	// 11: 5.1.3 LOW  	Disable the /__echo/ endpoint for added security.
+	// 12: 5.1.7 MEDIUM  	Avoid using sequential proxy.
 }

@@ -27,7 +27,7 @@ func TestAudit_all(t *testing.T) {
 			"3.3.2",
 			"3.3.3",
 			"3.3.4",
-			"4.1.1",
+			// "4.1.1", -- opentelemetry exports metrics
 			"4.1.3", // -- we have prometheus and otel metrics
 			// "4.2.1", -- opentelemetryis enabled for tracing
 			"4.3.1",
@@ -65,7 +65,7 @@ func TestAudit_exclude(t *testing.T) {
 			"3.3.2",
 			"3.3.3",
 			"3.3.4",
-			"4.1.1",
+			// "4.1.1", -- opentelemetry exports metrics
 			"4.1.3", // -- we have prometheus and otel metrics
 			// "4.2.1", -- opentelemetry is enabled for tracing
 			"4.3.1",
@@ -127,6 +127,37 @@ func testAudit(t *testing.T, tc testCase) {
 		}
 		if result.Recommendations[i].Rule != id {
 			t.Errorf("unexpected rule %d: %s", i, result.Recommendations[i].Rule)
+		}
+	}
+}
+
+// TestAudit_v3Rules checks the rules that read v3-only settings: none of them
+// is raised for tests/v3-rules.json and all of them are raised for
+// tests/v3-rules-raised.json.
+func TestAudit_v3Rules(t *testing.T) {
+	rules := []string{"1.1.1", "2.1.7", "2.2.2", "3.1.1", "3.1.2", "4.1.1", "5.1.7"}
+	levels := []string{SeverityCritical, SeverityHigh, SeverityMedium, SeverityLow}
+
+	for fixture, want := range map[string]bool{
+		"./tests/v3-rules.json":        false,
+		"./tests/v3-rules-raised.json": true,
+	} {
+		cfg, err := parseV3Fixture(fixture)
+		if err != nil {
+			t.Fatal(err)
+		}
+		result, err := Audit(&cfg, nil, levels)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raised := map[string]bool{}
+		for _, r := range result.Recommendations {
+			raised[r.Rule] = true
+		}
+		for _, id := range rules {
+			if raised[id] != want {
+				t.Errorf("%s: rule %s raised: %v, want: %v", fixture, id, raised[id], want)
+			}
 		}
 	}
 }

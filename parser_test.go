@@ -81,3 +81,34 @@ func TestParse(t *testing.T) {
 		t.Errorf("unexpected backend details. have: %d, want: 6208", result.Endpoints[0].Backends[0].Details[0])
 	}
 }
+
+func Test_parseProxy(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		cfg  config.ExtraConfig
+		want int
+	}{
+		{"empty", config.ExtraConfig{}, 0},
+		{"sequential flag", config.ExtraConfig{"sequential": true}, 1 << ProxySequential},
+		{"sequential strategy", config.ExtraConfig{"strategy": "sequential"}, 1 << ProxySequential},
+		{"fallback strategy", config.ExtraConfig{"strategy": "fallback"}, 1 << ProxyFallback},
+		{"parallel strategy", config.ExtraConfig{"strategy": "parallel"}, 0},
+		{"strategy wins over the flag", config.ExtraConfig{"strategy": "parallel", "sequential": true}, 0},
+	} {
+		if have := parseProxy(tc.cfg); have != tc.want {
+			t.Errorf("%s: have %d, want %d", tc.name, have, tc.want)
+		}
+	}
+}
+
+func Test_parseComponents_authBasic(t *testing.T) {
+	c := parseComponents(config.ExtraConfig{"auth/basic": map[string]interface{}{}})
+	if v := c["auth/basic"]; len(v) != 1 || v[0] != 1<<AuthBasicConfigured {
+		t.Errorf("unexpected auth/basic: %v", v)
+	}
+
+	c = parseComponents(config.ExtraConfig{"auth/basic": true})
+	if v, ok := c["auth/basic"]; !ok || len(v) != 0 {
+		t.Errorf("unexpected auth/basic for a non object: %v", v)
+	}
+}
