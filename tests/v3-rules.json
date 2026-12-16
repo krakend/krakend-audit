@@ -5,6 +5,15 @@
   "port": 8080,
   "timeout": "2s",
   "extra_config": {
+    "security/cors": {
+      "allow_origins": [
+        "https://example.com"
+      ]
+    },
+    "security/http": {
+      "frame_deny": true,
+      "content_type_nosniff": true
+    },
     "redis": {
       "connection_pools": [
         {
@@ -32,15 +41,6 @@
       "extra_config": {
         "proxy": {
           "strategy": "fallback"
-        },
-        "security/cors": {
-          "allow_origins": [
-            "https://example.com"
-          ]
-        },
-        "security/http": {
-          "frame_deny": true,
-          "content_type_nosniff": true
         },
         "security/bot-detector": {
           "deny": [

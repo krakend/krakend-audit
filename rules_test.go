@@ -120,8 +120,9 @@ func Test_hasNoHTTPSecure(t *testing.T) {
 		t.Error("false positive")
 	}
 
-	if hasNoHTTPSecure(&Service{Endpoints: []Endpoint{{}, {Components: Component{httpsecure.Namespace: []int{}}}}}) {
-		t.Error("false positive at endpoint level")
+	// security/http only works at the service level
+	if !hasNoHTTPSecure(&Service{Endpoints: []Endpoint{{}, {Components: Component{httpsecure.Namespace: []int{}}}}}) {
+		t.Error("false negative with an endpoint-only config")
 	}
 
 	if !hasNoHTTPSecure(&Service{Components: Component{}}) {
@@ -144,8 +145,9 @@ func Test_hasNoCORS(t *testing.T) {
 		t.Error("false positive")
 	}
 
-	if hasNoCORS(&Service{Endpoints: []Endpoint{{}, {Components: Component{cors.Namespace: []int{}}}}}) {
-		t.Error("false positive at endpoint level")
+	// security/cors only works at the service level
+	if !hasNoCORS(&Service{Endpoints: []Endpoint{{}, {Components: Component{cors.Namespace: []int{}}}}}) {
+		t.Error("false negative with an endpoint-only config")
 	}
 
 	if !hasNoCORS(&Service{Components: Component{}}) {

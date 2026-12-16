@@ -89,7 +89,8 @@ func hasTLSDisabled(s *Service) bool {
 }
 
 func hasNoHTTPSecure(s *Service) bool {
-	return !hasServiceOrEndpointComponent(s, httpsecure.Namespace)
+	_, ok := s.Components[httpsecure.Namespace]
+	return !ok
 }
 
 func hasH2C(s *Service) bool {
@@ -183,7 +184,8 @@ func hasNoObfuscatedVersionHeader(s *Service) bool {
 }
 
 func hasNoCORS(s *Service) bool {
-	return !hasServiceOrEndpointComponent(s, cors.Namespace)
+	_, ok := s.Components[cors.Namespace]
+	return !ok
 }
 
 func hasBotdetectorDisabled(s *Service) bool {
