@@ -146,8 +146,8 @@ var ruleSet = []Rule{
 	NewRule("7.1.1", SeverityHigh, "Avoid using deprecated plugin wildcard. Please visit https://www.krakend.io/docs/enterprise/endpoints/wildcard/#upgrading-from-the-old-wildcard-plugin-before-v23 to upgrade to the new Wildcard.", hasDeprecatedServerPlugin("wildcard")),
 
 	// 7.2 Component Deprecations
-	NewRule("7.2.1", SeverityHigh, "Avoid using deprecated component telemetry/ganalytics. Please visit https://www.krakend.io/docs/telemetry/opentelemetry/ to upgrade to OpenTelemetry", hasDeprecatedGanalytics),
-	NewRule("7.2.2", SeverityHigh, "Avoid using deprecated component telemetry/instana. Please visit https://www.krakend.io/docs/telemetry/opentelemetry/ to upgrade to OpenTelemetry", hasDeprecatedInstana),
+	NewRule("7.2.1", SeverityHigh, "Remove the telemetry/ganalytics component: it was removed in KrakenD v3 and its configuration is ignored. Please visit https://www.krakend.io/docs/telemetry/opentelemetry/ to upgrade to OpenTelemetry.", hasDeprecatedGanalytics),
+	NewRule("7.2.2", SeverityHigh, "Remove the telemetry/instana component: it was removed in KrakenD v3 and its configuration is ignored. Please visit https://www.krakend.io/docs/telemetry/opentelemetry/ to upgrade to OpenTelemetry.", hasDeprecatedInstana),
 
 	// 7.3 Config field deprectaions
 	NewRule("7.3.1", SeverityMedium, "Avoid using 'private_key' and 'public_key' and use the 'keys' array.", hasDeprecatedTLSPrivPubKey),

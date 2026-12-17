@@ -15,7 +15,6 @@ require (
 	github.com/krakend/krakend-jose/v3 v3.0.3
 	github.com/krakend/krakend-logstash/v3 v3.0.0-20260730182207-3479d8d7f9c5
 	github.com/krakend/krakend-lua/v3 v3.0.0-20260730162142-8034a49214ce
-	github.com/krakend/krakend-metrics/v3 v3.0.0-20260730155513-48daa58645b2
 	github.com/krakend/krakend-ratelimit/v4 v4.0.0-20260730143053-a3ce2811a646
 	github.com/krakend/krakend-rss/v3 v3.0.0-20260730141845-a9ca05b1a928
 	github.com/krakend/krakend-xml/v3 v3.0.0-20260730105932-cd80994f0518
@@ -116,7 +115,6 @@ require (
 	github.com/pkg/browser v0.0.0-20240102092130-5ac0b6a4141c // indirect
 	github.com/quic-go/qpack v0.6.0 // indirect
 	github.com/quic-go/quic-go v0.59.1 // indirect
-	github.com/rcrowley/go-metrics v0.0.0-20201227073835-cf1acfcdf475 // indirect
 	github.com/ryanuber/go-glob v1.0.0 // indirect
 	github.com/sony/gobreaker/v2 v2.4.0 // indirect
 	github.com/tmthrgd/atomics v0.0.0-20190904060638-dc7a5fcc7e0d // indirect

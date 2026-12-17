@@ -1,7 +1,9 @@
 package audit
 
 import (
+	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/luraproject/lura/v3/config"
 )
@@ -116,4 +118,42 @@ func ExampleAudit_v3() {
 	// 10: 5.1.2 LOW  	Disable the /__debug/ endpoint for added security.
 	// 11: 5.1.3 LOW  	Disable the /__echo/ endpoint for added security.
 	// 12: 5.1.7 MEDIUM  	Avoid using sequential proxy.
+}
+
+// ExampleAudit_removedTelemetry shows the telemetry recommendations for a
+// config that only declares components removed in v3: the gateway ignores
+// them, so it has neither metrics nor traces.
+func ExampleAudit_removedTelemetry() {
+	var extra config.ExtraConfig
+	if err := json.Unmarshal([]byte(`{
+		"telemetry/metrics": {"listen_address": ":8090"},
+		"telemetry/ganalytics": {"track_id": "UA-12345678-9"},
+		"telemetry/instana": {}
+	}`), &extra); err != nil {
+		fmt.Println(err)
+		return
+	}
+	cfg := config.ServiceConfig{ExtraConfig: extra}
+	cfg.Normalize()
+
+	levels := []string{SeverityCritical, SeverityHigh, SeverityMedium, SeverityLow}
+
+	result, err := Audit(&cfg, nil, levels)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+
+	for _, r := range result.Recommendations {
+		if strings.HasPrefix(r.Rule, "4.") || strings.HasPrefix(r.Rule, "7.") {
+			fmt.Printf("%s %s  \t%s\n", r.Rule, r.Severity, r.Message)
+		}
+	}
+
+	// output:
+	// 4.1.1 MEDIUM  	Implement a telemetry system for collecting metrics for monitoring and troubleshooting.
+	// 4.2.1 MEDIUM  	Implement a telemetry system for tracing for monitoring and troubleshooting.
+	// 4.3.1 MEDIUM  	Use the improved logging component for better log parsing.
+	// 7.2.1 HIGH  	Remove the telemetry/ganalytics component: it was removed in KrakenD v3 and its configuration is ignored. Please visit https://www.krakend.io/docs/telemetry/opentelemetry/ to upgrade to OpenTelemetry.
+	// 7.2.2 HIGH  	Remove the telemetry/instana component: it was removed in KrakenD v3 and its configuration is ignored. Please visit https://www.krakend.io/docs/telemetry/opentelemetry/ to upgrade to OpenTelemetry.
 }

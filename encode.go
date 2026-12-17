@@ -53,6 +53,9 @@ func Unmarshal(b []byte, s *Service) error {
 	return nil
 }
 
+// componentAlias shortens the namespaces in the encoded payload. The decoder
+// side uses the same map for payloads of every released version, so entries
+// are append-only: never change, remove or reuse an alias.
 var componentAlias = map[string]string{
 	"github_com/devopsfaith/krakend/transport/http/server/handler":  "a",
 	"github.com/devopsfaith/krakend/transport/http/client/executor": "b",
@@ -96,6 +99,57 @@ var componentAlias = map[string]string{
 	httpcache.Namespace:                         "10",
 	"ai/llm":                                    "11",
 	"ai/mcp":                                    "12",
+	// extra_config namespaces of the v3.1 schema
+	"ai/classifiers":                        "13",
+	"ai/prompt-guard":                       "14",
+	"ai/providers":                          "15",
+	"ai/router":                             "16",
+	"ai/semantic-cache":                     "17",
+	"async/amqp":                            "18",
+	"async/kafka":                           "19",
+	"async/mem":                             "20",
+	"auth/aws-sigv4":                        "21",
+	"auth/client-credentials":               "22",
+	"auth/gcp":                              "23",
+	"auth/ntlm":                             "24",
+	"backend/amqp/consumer":                 "25",
+	"backend/amqp/producer":                 "26",
+	"backend/conditional":                   "27",
+	"backend/graphql":                       "28",
+	"backend/http":                          "29",
+	"backend/lambda":                        "30",
+	"backend/pubsub/publisher":              "31",
+	"backend/pubsub/publisher/kafka":        "32",
+	"backend/pubsub/subscriber":             "33",
+	"backend/pubsub/subscriber/kafka":       "34",
+	"backend/soap":                          "35",
+	"documentation/openapi":                 "36",
+	"documentation/postman":                 "37",
+	"governance/event-recorders":            "38",
+	"governance/processors":                 "39",
+	"governance/quota":                      "40",
+	"modifier/body-generator":               "41",
+	"modifier/jmespath":                     "42",
+	"modifier/martian":                      "43",
+	"modifier/request-body-extractor":       "44",
+	"modifier/request-body-extractor/early": "45",
+	"modifier/request-body-generator":       "46",
+	"modifier/response-body":                "47",
+	PluginServiceNamespace:                  "48",
+	"plugin/middleware":                     "49",
+	"qos/circuit-breaker":                   "50",
+	"qos/circuit-breaker/http":              "51",
+	"qos/ratelimit/router/redis":            "52",
+	"qos/ratelimit/service":                 "53",
+	"qos/ratelimit/service/redis":           "54",
+	"qos/ratelimit/tiered":                  "55",
+	"redis":                                 "56",
+	"security/cors":                         "57",
+	"security/policies":                     "58",
+	"telemetry/opentelemetry-security":      "59",
+	"validation/cel":                        "60",
+	"validation/json-schema":                "61",
+	"workflow":                              "62",
 }
 
 func applyAlias(s Service) Service {
