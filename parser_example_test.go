@@ -24,7 +24,11 @@ func ExampleParse() {
 	// output:
 	// {
 	//   "d": [
-	//     7220
+	//     7220,
+	//     0,
+	//     0,
+	//     0,
+	//     0
 	//   ],
 	//   "a": null,
 	//   "e": [
@@ -44,7 +48,8 @@ func ExampleParse() {
 	//           ],
 	//           "c": {
 	//             "modifier/lua-backend": [
-	//               2
+	//               2,
+	//               0
 	//             ],
 	//             "qos/http-cache": [
 	//               0
@@ -55,7 +60,8 @@ func ExampleParse() {
 	//       "c": {
 	//         "auth/validator": [],
 	//         "modifier/lua-proxy": [
-	//           3
+	//           3,
+	//           0
 	//         ],
 	//         "modifier/response-body": [
 	//           5,
@@ -89,7 +95,9 @@ func ExampleParse() {
 	//           ],
 	//           "c": {
 	//             "backend/http/client": [
-	//               3
+	//               3,
+	//               1,
+	//               0
 	//             ],
 	//             "plugin/http-client": [
 	//               1
@@ -128,7 +136,9 @@ func ExampleParse() {
 	//           60000,
 	//           54000,
 	//           300000,
-	//           1
+	//           1,
+	//           3,
+	//           2
 	//         ]
 	//       }
 	//     },
@@ -174,7 +184,8 @@ func ExampleParse() {
 	//               1,
 	//               0,
 	//               0,
-	//               1
+	//               1,
+	//               0
 	//             ]
 	//           }
 	//         }
@@ -200,7 +211,8 @@ func ExampleParse() {
 	//               2,
 	//               1,
 	//               0,
-	//               1
+	//               1,
+	//               0
 	//             ]
 	//           }
 	//         }
@@ -226,7 +238,8 @@ func ExampleParse() {
 	//               4,
 	//               0,
 	//               1,
-	//               1
+	//               1,
+	//               0
 	//             ]
 	//           }
 	//         }
@@ -252,7 +265,8 @@ func ExampleParse() {
 	//               8,
 	//               1,
 	//               1,
-	//               1
+	//               1,
+	//               0
 	//             ]
 	//           }
 	//         }
@@ -382,7 +396,11 @@ func ExampleParse() {
 	//   "c": {
 	//     "ai/mcp": [
 	//       2,
-	//       3
+	//       3,
+	//       0,
+	//       0,
+	//       0,
+	//       0
 	//     ],
 	//     "auth/api-keys": [],
 	//     "auth/revoker": [
@@ -394,7 +412,8 @@ func ExampleParse() {
 	//       1
 	//     ],
 	//     "modifier/lua-endpoint": [
-	//       1
+	//       1,
+	//       0
 	//     ],
 	//     "modifier/response-headers": [
 	//       15
@@ -411,7 +430,8 @@ func ExampleParse() {
 	//       100,
 	//       1,
 	//       2,
-	//       1
+	//       1,
+	//       0
 	//     ]
 	//   }
 	// }
@@ -432,6 +452,10 @@ func ExampleParse_withRevokerServer() {
 	// output:
 	// {
 	//   "d": [
+	//     0,
+	//     0,
+	//     0,
+	//     0,
 	//     0
 	//   ],
 	//   "a": null,
@@ -487,8 +511,7 @@ func parseV3Fixture(path string) (config.ServiceConfig, error) {
 }
 
 // ExampleParse_v3 records what Parse makes of tests/v3-base.json today. Some
-// values are known to be wrong: router.error_body (bit 0) is lost,
-// telemetry/moesif reads 0 in every slot, plugin/http-server and
+// values are known to be wrong: plugin/http-server and
 // plugin/req-resp-modifier are missing because their v3 plugins list is not
 // read, and sequential_start is missing because lura's JSON parser does not
 // read it.
@@ -506,7 +529,11 @@ func ExampleParse_v3() {
 	// output:
 	// {
 	//   "d": [
-	//     3173
+	//     11365,
+	//     1,
+	//     5,
+	//     0,
+	//     4
 	//   ],
 	//   "a": [
 	//     {
@@ -523,6 +550,7 @@ func ExampleParse_v3() {
 	//           ],
 	//           "c": {
 	//             "modifier/lua-backend": [
+	//               1,
 	//               1
 	//             ]
 	//           }
@@ -550,10 +578,13 @@ func ExampleParse_v3() {
 	//           ],
 	//           "c": {
 	//             "backend/http/client": [
-	//               5
+	//               5,
+	//               2,
+	//               0
 	//             ],
 	//             "modifier/lua-backend": [
-	//               2
+	//               2,
+	//               1
 	//             ],
 	//             "qos/http-cache": [
 	//               1
@@ -576,7 +607,8 @@ func ExampleParse_v3() {
 	//       ],
 	//       "c": {
 	//         "modifier/lua-proxy": [
-	//           3
+	//           3,
+	//           1
 	//         ],
 	//         "modifier/response-body": [
 	//           2,
@@ -629,6 +661,8 @@ func ExampleParse_v3() {
 	//           60000,
 	//           54000,
 	//           300000,
+	//           1,
+	//           3,
 	//           1
 	//         ]
 	//       }
@@ -673,7 +707,8 @@ func ExampleParse_v3() {
 	//               2,
 	//               1,
 	//               0,
-	//               1
+	//               1,
+	//               0
 	//             ]
 	//           }
 	//         }
@@ -684,7 +719,11 @@ func ExampleParse_v3() {
 	//   "c": {
 	//     "ai/mcp": [
 	//       1,
-	//       2
+	//       2,
+	//       0,
+	//       0,
+	//       0,
+	//       0
 	//     ],
 	//     "auth/revoker": [
 	//       1,
@@ -695,6 +734,7 @@ func ExampleParse_v3() {
 	//       1
 	//     ],
 	//     "modifier/lua-endpoint": [
+	//       1,
 	//       1
 	//     ],
 	//     "modifier/response-headers": [
@@ -702,25 +742,196 @@ func ExampleParse_v3() {
 	//     ],
 	//     "plugin": [],
 	//     "router": [
-	//       204828
+	//       204829
 	//     ],
 	//     "security/bot-detector": [
 	//       1,
 	//       2,
 	//       1,
-	//       10000
+	//       10000,
+	//       0
 	//     ],
 	//     "telemetry/moesif": [
-	//       0,
-	//       0,
-	//       0
+	//       50000,
+	//       100,
+	//       5
 	//     ],
 	//     "telemetry/opentelemetry": [
 	//       30,
 	//       25,
 	//       0,
 	//       1,
+	//       1,
 	//       1
+	//     ]
+	//   }
+	// }
+}
+
+// ExampleParse_v3Components records what Parse makes of
+// tests/v3-components.json, which sets the v3 options that tests/v3-base.json
+// leaves out.
+func ExampleParse_v3Components() {
+	cfg, err := parseV3Fixture("./tests/v3-components.json")
+	if err != nil {
+		fmt.Println(err.Error())
+		return
+	}
+
+	result := Parse(&cfg)
+	r, _ := json.MarshalIndent(result, "", "  ")
+	fmt.Println(string(r))
+
+	// output:
+	// {
+	//   "d": [
+	//     96,
+	//     2,
+	//     4,
+	//     0,
+	//     0
+	//   ],
+	//   "a": null,
+	//   "e": [
+	//     {
+	//       "d": [
+	//         2,
+	//         0,
+	//         0,
+	//         2000,
+	//         0,
+	//         0
+	//       ],
+	//       "b": [
+	//         {
+	//           "d": [
+	//             64
+	//           ],
+	//           "c": {
+	//             "backend/http/client": [
+	//               63,
+	//               15,
+	//               4
+	//             ]
+	//           }
+	//         }
+	//       ],
+	//       "c": {
+	//         "proxy": [
+	//           960
+	//         ],
+	//         "qos/ratelimit/router": [
+	//           18
+	//         ]
+	//       }
+	//     },
+	//     {
+	//       "d": [
+	//         2,
+	//         0,
+	//         0,
+	//         2000,
+	//         0,
+	//         0
+	//       ],
+	//       "b": [
+	//         {
+	//           "d": [
+	//             64
+	//           ],
+	//           "c": {}
+	//         }
+	//       ],
+	//       "c": {
+	//         "websocket": [
+	//           0,
+	//           0,
+	//           0,
+	//           0,
+	//           0,
+	//           0,
+	//           0,
+	//           0,
+	//           0,
+	//           0,
+	//           0,
+	//           2,
+	//           2
+	//         ]
+	//       }
+	//     },
+	//     {
+	//       "d": [
+	//         2,
+	//         0,
+	//         0,
+	//         2000,
+	//         0,
+	//         2
+	//       ],
+	//       "b": [
+	//         {
+	//           "d": [
+	//             64
+	//           ],
+	//           "c": {
+	//             "ai/llm": [
+	//               16,
+	//               0,
+	//               1,
+	//               1,
+	//               2
+	//             ]
+	//           }
+	//         },
+	//         {
+	//           "d": [
+	//             64
+	//           ],
+	//           "c": {
+	//             "ai/llm": [
+	//               0,
+	//               0,
+	//               0,
+	//               0,
+	//               1
+	//             ]
+	//           }
+	//         }
+	//       ],
+	//       "c": {}
+	//     }
+	//   ],
+	//   "c": {
+	//     "ai/mcp": [
+	//       2,
+	//       0,
+	//       2,
+	//       1,
+	//       1,
+	//       1
+	//     ],
+	//     "modifier/lua-endpoint": [
+	//       29,
+	//       2
+	//     ],
+	//     "router": [
+	//       14155776
+	//     ],
+	//     "security/bot-detector": [
+	//       0,
+	//       0,
+	//       0,
+	//       0,
+	//       1
+	//     ],
+	//     "telemetry/opentelemetry": [
+	//       -1,
+	//       -1,
+	//       0,
+	//       0,
+	//       1,
+	//       0
 	//     ]
 	//   }
 	// }

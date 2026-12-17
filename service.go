@@ -98,7 +98,46 @@ func (c Component) Clone() Component {
 	return res
 }
 
-var AiProviders = [][]string{{"gemini", "v1beta"}, {"openai", "v1"}, {"mistral", "v1"}, {"anthropic", "v1"}}
+// AiProviders lists the ai/llm vendors and their versions. The index of a
+// vendor is its bit in slot 0 and the index of a version is its bit in slot 3,
+// so only append to this list.
+var AiProviders = [][]string{
+	{"gemini", "v1beta"},
+	{"openai", "v1"},
+	{"mistral", "v1"},
+	{"anthropic", "v1"},
+	{"bedrock", "v1"},
+	{"alibaba", "v1"},
+}
+
+// AiLLMSlotOptions is the slot of the ai/llm component holding the AiLLM*
+// bitset.
+const AiLLMSlotOptions = 4
+
+const (
+	// AiLLMProviderReference is set when the backend uses the generic variant,
+	// a provider declared in ai/providers, instead of a vendor block.
+	AiLLMProviderReference = iota
+	AiLLMFormatAnthropic
+	AiLLMFormatOpenAI
+)
+
+// Slots of the ai/mcp component when it declares servers. Slot 0 is the number
+// of servers and slot 1 the number of tools; the rest count servers.
+const (
+	AiMCPSlotStateless          = 2
+	AiMCPSlotJSONResponse       = 3
+	AiMCPSlotToolAudienceSource = 4
+	AiMCPSlotPingPeriod         = 5
+)
+
+// TLSVersions lists the values of min_version. A version is stored as its
+// index plus one, and 0 means unset or unknown.
+var TLSVersions = []string{"SSL3.0", "TLS10", "TLS11", "TLS12", "TLS13"}
+
+// WebsocketBackoffStrategies lists the values of websocket.backoff_strategy.
+// A strategy is stored as its index plus one, and 0 means unset or unknown.
+var WebsocketBackoffStrategies = []string{"linear", "linear-jitter", "exponential", "exponential-jitter", "fallback"}
 
 const (
 	ServicePlugin = iota
@@ -114,6 +153,15 @@ const (
 	ServiceEcho
 	ServiceUseH2C
 	ServiceTLSPrivPubKey
+	ServiceHasName
+)
+
+// Slots of Service.Details after the Service* bitset in slot 0.
+const (
+	ServiceSlotTLSKeys             = 1 // number of entries in tls.keys
+	ServiceSlotTLSMinVersion       = 2 // tls.min_version, see TLSVersions
+	ServiceSlotClientTLS           = 3 // ClientTLS* bitset of the root client_tls
+	ServiceSlotClientTLSMinVersion = 4 // root client_tls.min_version, see TLSVersions
 )
 
 const (
@@ -157,12 +205,73 @@ const (
 	RouterLoggerSkipPaths
 	RouterHideVersionHeader
 	RouterUseH2C
+	RouterDisableGzip
+	RouterGzipProfileSpeed
+	RouterGzipProfileCompression
+	RouterDecompressGzip
+	RouterMaxPayload
 )
+
+// Bits of the proxy component. Bits 0 to 5 are sequential, flatmap_filter,
+// shadow, combiner, static and fallback.
+const (
+	ProxyDecompressGzip = iota + 6
+	ProxyMaxPayload
+	ProxySequentialPropagatedParams
+	ProxyForceSandboxedRequest
+)
+
+// RatelimitRouterStrategyParam is the bit of qos/ratelimit/router set by
+// strategy "param". Bits 0 to 3 are max_rate, client_max_rate, and the
+// strategies "ip" and "header".
+const RatelimitRouterStrategyParam = 4
+
+// OtelSlotServiceName is the slot of telemetry/opentelemetry that is 1 when
+// service_name is set.
+const OtelSlotServiceName = 5
+
+// BotDetectorSlotEmptyUserAgentIsBot is the slot of security/bot-detector that
+// is 1 when empty_user_agent_is_bot is set.
+const BotDetectorSlotEmptyUserAgentIsBot = 4
+
+// Slots of the websocket component after the eleven existing ones.
+const (
+	WebsocketSlotBackoffStrategy = 11 // see WebsocketBackoffStrategies
+	WebsocketSlotInputHeaders    = 12 // number of input_headers
+)
+
+// Bits of the Lua components (modifier/lua-endpoint, modifier/lua-proxy and
+// modifier/lua-backend). Bits 0 and 1 are pre and post.
+const (
+	LuaLive = iota + 2
+	LuaAllowOpenLibs
+	LuaSkipNext
+)
+
+// LuaSlotSources is the slot of the Lua components with the number of sources.
+const LuaSlotSources = 1
 
 const (
 	BackendComponentHTTPClient = iota
 	BackendComponentHTTPClientAllowInsecureConnections
 	BackendComponentHTTPClientCerts
+	BackendComponentHTTPClientNoRedirect
+	BackendComponentHTTPClientSendBodyOnRedirect
+	BackendComponentHTTPClientProxyAddress
+)
+
+// Slots of backend/http/client after its bitset in slot 0.
+const (
+	BackendComponentHTTPClientSlotTLS           = 1 // ClientTLS* bitset of client_tls
+	BackendComponentHTTPClientSlotTLSMinVersion = 2 // client_tls.min_version, see TLSVersions
+)
+
+// Bits of a client_tls object, as clientTLSBits returns them.
+const (
+	ClientTLSAllowInsecureConnections = iota
+	ClientTLSClientCerts
+	ClientTLSCaCerts
+	ClientTLSDisableSystemCaPool
 )
 
 // Bits of slot 0 of the proxy component. Bits 1 to 4 are flatmap_filter,

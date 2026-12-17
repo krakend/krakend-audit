@@ -41,8 +41,19 @@ func hasBasicAuth(s *Service) bool {
 	return false
 }
 
-func hasTelemetryMissingName(_ *Service) bool {
-	// TODO: implement this check
+func hasTelemetryMissingName(s *Service) bool {
+	if hasBit(s.Details[0], ServiceHasName) {
+		return false
+	}
+	if otel, ok := s.Components["telemetry/opentelemetry"]; ok && (len(otel) <= OtelSlotServiceName || otel[OtelSlotServiceName] == 0) {
+		return true
+	}
+	// not hasNoMetrics: it also counts otel, which has its own service_name
+	for _, k := range []string{metrics.Namespace, "telemetry/newrelic", "telemetry/ganalytics", "telemetry/instana"} {
+		if _, ok := s.Components[k]; ok {
+			return true
+		}
+	}
 	return false
 }
 

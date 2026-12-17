@@ -47,7 +47,11 @@ func Parse(cfg *config.ServiceConfig) Service { // skipcq: GO-R1005
 		v1 = addBit(v1, ServiceDisableStrictREST)
 	}
 
+	numTLSKeys := 0
+	tlsMinVersion := 0
 	if cfg.TLS != nil {
+		numTLSKeys = len(cfg.TLS.Keys)
+		tlsMinVersion = enumIndex(cfg.TLS.MinVersion, TLSVersions)
 		v1 = addBit(v1, ServiceHasTLS)
 		if !cfg.TLS.IsDisabled {
 			v1 = addBit(v1, ServiceTLSEnabled)
@@ -74,8 +78,20 @@ func Parse(cfg *config.ServiceConfig) Service { // skipcq: GO-R1005
 		v1 = addBit(v1, ServiceUseH2C)
 	}
 
+	if cfg.Name != "" {
+		v1 = addBit(v1, ServiceHasName)
+	}
+
+	d := make([]int, 5)
+	d[0] = v1
+	d[ServiceSlotTLSKeys] = numTLSKeys
+	d[ServiceSlotTLSMinVersion] = tlsMinVersion
+	if cfg.ClientTLS != nil {
+		d[ServiceSlotClientTLS], d[ServiceSlotClientTLSMinVersion] = clientTLSBits(cfg.ClientTLS)
+	}
+
 	return Service{
-		Details:    []int{v1},
+		Details:    d,
 		Agents:     parseAsyncAgents(cfg.AsyncAgents),
 		Endpoints:  parseEndpoints(cfg.Endpoints),
 		Components: parseComponents(cfg.ExtraConfig),
@@ -325,7 +341,7 @@ func parseComponents(cfg config.ExtraConfig) Component { // skipcq: GO-R1005
 				continue
 			}
 
-			res := make([]int, 4)
+			res := make([]int, 5)
 			if ks, ok := cfg["allow"].([]interface{}); ok {
 				res[0] = len(ks)
 			}
@@ -337,6 +353,9 @@ func parseComponents(cfg config.ExtraConfig) Component { // skipcq: GO-R1005
 			}
 			if s, ok := cfg["cache_size"].(float64); ok {
 				res[3] = int(s)
+			}
+			if b, ok := cfg["empty_user_agent_is_bot"].(bool); ok && b {
+				res[BotDetectorSlotEmptyUserAgentIsBot] = 1
 			}
 			components[c] = res
 
@@ -359,6 +378,8 @@ func parseComponents(cfg config.ExtraConfig) Component { // skipcq: GO-R1005
 					v1 += 4
 				case "header":
 					v1 += 8
+				case "param":
+					v1 = addBit(v1, RatelimitRouterStrategyParam)
 				}
 			}
 
@@ -369,32 +390,17 @@ func parseComponents(cfg config.ExtraConfig) Component { // skipcq: GO-R1005
 				components[c] = []int{}
 				continue
 			}
-			v1 := 1
-			if clientTLS, ok := cfg["client_tls"].(map[string]interface{}); ok {
-				var cTLS config.ClientTLS
-				err := mapstructure.Decode(clientTLS, &cTLS)
-				if err == nil {
-					if cTLS.AllowInsecureConnections {
-						v1 = addBit(v1, BackendComponentHTTPClientAllowInsecureConnections)
-					}
-					if len(cTLS.ClientCerts) > 0 {
-						// check if we are using client certificates for mTLS against other
-						// services
-						v1 = addBit(v1, BackendComponentHTTPClientCerts)
-					}
-				}
-			}
-			components[c] = []int{v1}
+			components[c] = parseHTTPClient(cfg)
 		case "telemetry/moesif":
 			cfg, ok := v.(map[string]interface{})
 			if !ok {
 				components[c] = []int{}
 				continue
 			}
-			eventQueueSize, _ := cfg["event_queue_size"].(int)
-			batchSize, _ := cfg["batch_size"].(int)
-			timerWakeupSecs, _ := cfg["timer_wake_up_seconds"].(int)
-			components[c] = []int{eventQueueSize, batchSize, timerWakeupSecs}
+			eventQueueSize, _ := cfg["event_queue_size"].(float64)
+			batchSize, _ := cfg["batch_size"].(float64)
+			timerWakeupSecs, _ := cfg["timer_wake_up_seconds"].(float64)
+			components[c] = []int{int(eventQueueSize), int(batchSize), int(timerWakeupSecs)}
 		case "telemetry/opentelemetry":
 			cfg, ok := v.(map[string]interface{})
 			if !ok {
@@ -437,12 +443,17 @@ func parseComponents(cfg config.ExtraConfig) Component { // skipcq: GO-R1005
 					}
 				}
 			}
+			serviceName := 0
+			if n, ok := cfg["service_name"].(string); ok && n != "" {
+				serviceName = 1
+			}
 			components[c] = []int{
 				metricReportingPeriod,  // warn about too low values in prod
 				traceSampleRatePercent, // warn about too high values in prod
 				numOTLPMetrics,         // to check if we do not have metrics
 				numOTLPTraces,          // to check if we do not have traces
 				numPrometheus,          // to check if we do not have metrics
+				serviceName,            // OtelSlotServiceName
 			}
 		case "grpc":
 			cfg, ok := v.(map[string]interface{})
@@ -549,7 +560,7 @@ func parseComponents(cfg config.ExtraConfig) Component { // skipcq: GO-R1005
 				continue
 			}
 
-			d := make([]int, 11)
+			d := make([]int, 13)
 
 			d[0] = 0
 			if f, ok := cfg["disable_otel_metrics"].(bool); ok && f {
@@ -608,6 +619,12 @@ func parseComponents(cfg config.ExtraConfig) Component { // skipcq: GO-R1005
 			if f, ok := cfg["subprotocols"].([]interface{}); ok {
 				d[10] = len(f)
 			}
+			if f, ok := cfg["backoff_strategy"].(string); ok {
+				d[WebsocketSlotBackoffStrategy] = enumIndex(f, WebsocketBackoffStrategies)
+			}
+			if f, ok := cfg["input_headers"].([]interface{}); ok {
+				d[WebsocketSlotInputHeaders] = len(f)
+			}
 			components[c] = d
 		case luaproxy.ProxyNamespace, luaproxy.BackendNamespace, luarouter.Namespace:
 			cfg, ok := v.(map[string]interface{})
@@ -615,14 +632,7 @@ func parseComponents(cfg config.ExtraConfig) Component { // skipcq: GO-R1005
 				components[c] = []int{}
 				continue
 			}
-			f := 0
-			if _, ok := cfg["pre"].(string); ok {
-				f = addBit(f, 0)
-			}
-			if _, ok := cfg["post"].(string); ok {
-				f = addBit(f, 1)
-			}
-			components[c] = []int{f}
+			components[c] = parseLua(cfg)
 		case httpcache.Namespace:
 			cfg, ok := v.(map[string]interface{})
 			if !ok {
@@ -652,25 +662,11 @@ func parseComponents(cfg config.ExtraConfig) Component { // skipcq: GO-R1005
 				continue
 			}
 
-			numServers := 0
-			numTools := 0
 			servers, serversFound := cfg["servers"].([]interface{})
 			if !serversFound {
 				continue
 			}
-
-			for _, server := range servers {
-				server, ok := server.(map[string]interface{})
-				if !ok {
-					continue
-				}
-				numServers++
-
-				if tools, ok := server["tools"].([]interface{}); ok {
-					numTools += len(tools)
-				}
-			}
-			components[c] = []int{numServers, numTools}
+			components[c] = parseMCPServers(servers)
 		case "ai/llm":
 			cfg, ok := v.(map[string]interface{})
 			if !ok {
@@ -678,32 +674,7 @@ func parseComponents(cfg config.ExtraConfig) Component { // skipcq: GO-R1005
 				continue
 			}
 
-			for i, pr := range AiProviders {
-				p := 0
-				customInput := 0
-				customOutput := 0
-				if prCfg, providerFound := cfg[pr[0]].(map[string]interface{}); providerFound {
-					providerVersions := pr[1:]
-					vp := 0
-					for vi, v := range providerVersions {
-						vCfg, versionFound := prCfg[v].(map[string]interface{})
-						if !versionFound {
-							continue
-						}
-						p = addBit(p, i)
-						vp = addBit(vp, vi)
-						if input, ok := vCfg["input_template"].(string); ok && input != "" {
-							customInput = 1
-						}
-						if output, ok := vCfg["output_template"].(string); ok && output != "" {
-							customOutput = 1
-						}
-					}
-
-					components[c] = []int{p, customInput, customOutput, vp}
-					break
-				}
-			}
+			components[c] = parseLLM(cfg)
 		default:
 			components[c] = []int{}
 		}
@@ -715,6 +686,10 @@ func parseRouter(cfg config.ExtraConfig) int { // skipcq: GO-R1005
 	res := 0
 	v, ok := cfg["error_body"].(bool)
 	if ok && v {
+		res = addBit(res, RouterErrorBody)
+	}
+	// the router only returns a custom body for the 404 and 405 keys
+	if eb, ok := cfg["error_body"].(map[string]interface{}); ok && (eb["404"] != nil || eb["405"] != nil) {
 		res = addBit(res, RouterErrorBody)
 	}
 
@@ -801,9 +776,30 @@ func parseRouter(cfg config.ExtraConfig) int { // skipcq: GO-R1005
 		res = addBit(res, RouterHideVersionHeader)
 	}
 
+	// use_h2c left the router schema in v2.9 for the root one, but lura's gin router still applies it
 	v, ok = cfg["use_h2c"].(bool)
 	if ok && v {
 		res = addBit(res, RouterUseH2C)
+	}
+
+	v, ok = cfg["disable_gzip"].(bool)
+	if ok && v {
+		res = addBit(res, RouterDisableGzip)
+	}
+
+	switch cfg["gzip_profile"] {
+	case "speed":
+		res = addBit(res, RouterGzipProfileSpeed)
+	case "compression":
+		res = addBit(res, RouterGzipProfileCompression)
+	}
+
+	if v, ok := cfg["decompress_gzip"].(float64); ok && v > 0 {
+		res = addBit(res, RouterDecompressGzip)
+	}
+
+	if v, ok := cfg["max_payload"].(float64); ok && v > 0 {
+		res = addBit(res, RouterMaxPayload)
 	}
 
 	return res
@@ -838,7 +834,197 @@ func parseProxy(cfg config.ExtraConfig) int {
 	if _, ok := cfg["static"]; ok {
 		res = addBit(res, 4)
 	}
+
+	return res | parseProxyRequestOptions(cfg)
+}
+
+// parseProxyRequestOptions returns the proxy bits of the v3 request options:
+// decompress_gzip, max_payload, sequential_propagated_params and
+// force_sandboxed_request.
+func parseProxyRequestOptions(cfg config.ExtraConfig) int {
+	res := 0
+	if v, ok := cfg["decompress_gzip"].(bool); ok && v {
+		res = addBit(res, ProxyDecompressGzip)
+	}
+
+	if v, ok := cfg["max_payload"].(float64); ok && v > 0 {
+		res = addBit(res, ProxyMaxPayload)
+	}
+
+	if _, ok := cfg["sequential_propagated_params"]; ok {
+		res = addBit(res, ProxySequentialPropagatedParams)
+	}
+
+	if v, ok := cfg["force_sandboxed_request"].(bool); ok && v {
+		res = addBit(res, ProxyForceSandboxedRequest)
+	}
 	return res
+}
+
+// parseHTTPClient returns the backend/http/client component: a bitset in slot
+// 0 (bit 0 is always set), then the client_tls bitset and min_version.
+func parseHTTPClient(cfg map[string]interface{}) []int {
+	res := make([]int, 3)
+	res[0] = addBit(0, BackendComponentHTTPClient)
+	if clientTLS, ok := cfg["client_tls"].(map[string]interface{}); ok {
+		res[BackendComponentHTTPClientSlotTLS], res[BackendComponentHTTPClientSlotTLSMinVersion] = parseClientTLS(clientTLS)
+	}
+	tlsBits := res[BackendComponentHTTPClientSlotTLS]
+	if hasBit(tlsBits, ClientTLSAllowInsecureConnections) {
+		res[0] = addBit(res[0], BackendComponentHTTPClientAllowInsecureConnections)
+	}
+	if hasBit(tlsBits, ClientTLSClientCerts) {
+		// client certificates for mTLS against the backends
+		res[0] = addBit(res[0], BackendComponentHTTPClientCerts)
+	}
+	if v, ok := cfg["no_redirect"].(bool); ok && v {
+		res[0] = addBit(res[0], BackendComponentHTTPClientNoRedirect)
+	}
+	if v, ok := cfg["send_body_on_redirect"].(bool); ok && v {
+		res[0] = addBit(res[0], BackendComponentHTTPClientSendBodyOnRedirect)
+	}
+	if _, ok := cfg["proxy_address"]; ok {
+		// presence only: the address is sensitive
+		res[0] = addBit(res[0], BackendComponentHTTPClientProxyAddress)
+	}
+	return res
+}
+
+// parseClientTLS returns the ClientTLS* bitset of a client_tls object and its
+// min_version (see TLSVersions). Certificates are only counted as present.
+func parseClientTLS(cfg map[string]interface{}) (bits, minVersion int) {
+	var cTLS config.ClientTLS
+	if err := mapstructure.Decode(cfg, &cTLS); err != nil {
+		return 0, 0
+	}
+	return clientTLSBits(&cTLS)
+}
+
+// clientTLSBits returns the ClientTLS* bitset of a client_tls config and its
+// min_version (see TLSVersions).
+func clientTLSBits(cTLS *config.ClientTLS) (bits, minVersion int) {
+	if cTLS.AllowInsecureConnections {
+		bits = addBit(bits, ClientTLSAllowInsecureConnections)
+	}
+	if len(cTLS.ClientCerts) > 0 {
+		bits = addBit(bits, ClientTLSClientCerts)
+	}
+	if len(cTLS.CaCerts) > 0 {
+		bits = addBit(bits, ClientTLSCaCerts)
+	}
+	if cTLS.DisableSystemCaPool {
+		bits = addBit(bits, ClientTLSDisableSystemCaPool)
+	}
+	return bits, enumIndex(cTLS.MinVersion, TLSVersions)
+}
+
+// parseLua returns a Lua component: a bitset in slot 0 and the number of
+// sources. The pre and post scripts are only noted as present.
+func parseLua(cfg map[string]interface{}) []int {
+	f := 0
+	if _, ok := cfg["pre"].(string); ok {
+		f = addBit(f, 0)
+	}
+	if _, ok := cfg["post"].(string); ok {
+		f = addBit(f, 1)
+	}
+	if v, ok := cfg["live"].(bool); ok && v {
+		f = addBit(f, LuaLive)
+	}
+	if v, ok := cfg["allow_open_libs"].(bool); ok && v {
+		f = addBit(f, LuaAllowOpenLibs)
+	}
+	if v, ok := cfg["skip_next"].(bool); ok && v {
+		f = addBit(f, LuaSkipNext)
+	}
+	res := make([]int, 2)
+	res[0] = f
+	if v, ok := cfg["sources"].([]interface{}); ok {
+		res[LuaSlotSources] = len(v)
+	}
+	return res
+}
+
+// parseMCPServers returns the ai/mcp component of a servers list: the number
+// of servers and tools, then the number of servers using each option.
+func parseMCPServers(servers []interface{}) []int {
+	res := make([]int, 6)
+	for _, server := range servers {
+		server, ok := server.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		res[0]++
+
+		if tools, ok := server["tools"].([]interface{}); ok {
+			res[1] += len(tools)
+		}
+		if v, ok := server["stateless"].(bool); ok && v {
+			res[AiMCPSlotStateless]++
+		}
+		if v, ok := server["json_response"].(bool); ok && v {
+			res[AiMCPSlotJSONResponse]++
+		}
+		if _, ok := server["tool_audience_source"].(map[string]interface{}); ok {
+			res[AiMCPSlotToolAudienceSource]++
+		}
+		if v, ok := server["ping_period"].(string); ok {
+			if d, err := time.ParseDuration(v); err == nil && d > 0 {
+				res[AiMCPSlotPingPeriod]++
+			}
+		}
+	}
+	return res
+}
+
+// parseLLM returns the ai/llm component: the vendor bit, whether the first
+// matching vendor has custom input and output templates, its version bits,
+// and the AiLLM* bitset with the generic variant and the stream format.
+func parseLLM(cfg map[string]interface{}) []int {
+	res := make([]int, 5)
+	for i, pr := range AiProviders {
+		prCfg, providerFound := cfg[pr[0]].(map[string]interface{})
+		if !providerFound {
+			continue
+		}
+		for vi, v := range pr[1:] {
+			vCfg, versionFound := prCfg[v].(map[string]interface{})
+			if !versionFound {
+				continue
+			}
+			res[0] = addBit(res[0], i)
+			res[3] = addBit(res[3], vi)
+			if input, ok := vCfg["input_template"].(string); ok && input != "" {
+				res[1] = 1
+			}
+			if output, ok := vCfg["output_template"].(string); ok && output != "" {
+				res[2] = 1
+			}
+		}
+		break
+	}
+
+	if p, ok := cfg["provider"].(string); ok && p != "" {
+		res[AiLLMSlotOptions] = addBit(res[AiLLMSlotOptions], AiLLMProviderReference)
+	}
+	switch cfg["format"] {
+	case "anthropic":
+		res[AiLLMSlotOptions] = addBit(res[AiLLMSlotOptions], AiLLMFormatAnthropic)
+	case "openai":
+		res[AiLLMSlotOptions] = addBit(res[AiLLMSlotOptions], AiLLMFormatOpenAI)
+	}
+	return res
+}
+
+// enumIndex returns the position of v in values plus one, or 0 when v is not
+// one of them.
+func enumIndex(v string, values []string) int {
+	for i, s := range values {
+		if s == v {
+			return i + 1
+		}
+	}
+	return 0
 }
 
 func parseServerPlugin(name string) int {

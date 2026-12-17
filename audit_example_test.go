@@ -40,12 +40,13 @@ func ExampleAudit() {
 	// 09: 3.3.2 MEDIUM  	Set timeouts to below 5 seconds for improved performance.
 	// 10: 3.3.3 HIGH  	Set timeouts to below 30 seconds for improved performance.
 	// 11: 3.3.4 CRITICAL  	Set timeouts to below 1 minute for improved performance.
-	// 12: 4.1.3 HIGH  	Avoid duplicating telemetry options to prevent system overload.
-	// 13: 4.3.1 MEDIUM  	Use the improved logging component for better log parsing.
-	// 14: 5.1.5 MEDIUM  	Declare explicit endpoints instead of using /__catchall.
-	// 15: 5.1.6 MEDIUM  	Avoid using multiple write methods in endpoint definitions.
-	// 16: 5.1.7 MEDIUM  	Avoid using sequential proxy.
-	// 17: 7.3.1 MEDIUM  	Avoid using 'private_key' and 'public_key' and use the 'keys' array.
+	// 12: 4.1.2 MEDIUM  	Give your configuration a name for easy identification in metric tracking.
+	// 13: 4.1.3 HIGH  	Avoid duplicating telemetry options to prevent system overload.
+	// 14: 4.3.1 MEDIUM  	Use the improved logging component for better log parsing.
+	// 15: 5.1.5 MEDIUM  	Declare explicit endpoints instead of using /__catchall.
+	// 16: 5.1.6 MEDIUM  	Avoid using multiple write methods in endpoint definitions.
+	// 17: 5.1.7 MEDIUM  	Avoid using sequential proxy.
+	// 18: 7.3.1 MEDIUM  	Avoid using 'private_key' and 'public_key' and use the 'keys' array.
 }
 
 func ExampleAudit_cb() {

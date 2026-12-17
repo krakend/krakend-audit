@@ -1,0 +1,185 @@
+{
+  "$schema": "https://www.krakend.io/schema/v3.0/krakend.json",
+  "version": 4,
+  "port": 8080,
+  "tls": {
+    "keys": [
+      {
+        "public_key": "./certs/a.pem",
+        "private_key": "./certs/a-key.pem"
+      },
+      {
+        "public_key": "./certs/b.pem",
+        "private_key": "./certs/b-key.pem"
+      }
+    ],
+    "min_version": "TLS12"
+  },
+  "extra_config": {
+    "router": {
+      "disable_gzip": true,
+      "gzip_profile": "speed",
+      "decompress_gzip": 1048576,
+      "max_payload": 2097152
+    },
+    "security/bot-detector": {
+      "empty_user_agent_is_bot": true
+    },
+    "telemetry/opentelemetry": {
+      "exporters": {
+        "prometheus": [
+          {
+            "name": "local",
+            "port": 9091
+          }
+        ]
+      }
+    },
+    "modifier/lua-endpoint": {
+      "sources": [
+        "./lua/a.lua",
+        "./lua/b.lua"
+      ],
+      "pre": "pre_router()",
+      "live": true,
+      "allow_open_libs": true,
+      "skip_next": true
+    },
+    "ai/mcp": {
+      "servers": [
+        {
+          "name": "catalog",
+          "title": "Catalog",
+          "version": "1.0.0",
+          "stateless": true,
+          "json_response": true,
+          "ping_period": "30s",
+          "tool_audience_source": {
+            "header_name": "X-Audience"
+          },
+          "tools": []
+        },
+        {
+          "name": "orders",
+          "title": "Orders",
+          "version": "1.0.0",
+          "stateless": true,
+          "ping_period": "0s",
+          "tools": []
+        }
+      ]
+    }
+  },
+  "endpoints": [
+    {
+      "endpoint": "/v3/items/{id}",
+      "extra_config": {
+        "proxy": {
+          "decompress_gzip": true,
+          "max_payload": 1024,
+          "sequential_propagated_params": [
+            "resp0_id"
+          ],
+          "force_sandboxed_request": true
+        },
+        "qos/ratelimit/router": {
+          "client_max_rate": 10,
+          "strategy": "param",
+          "key": "id"
+        }
+      },
+      "backend": [
+        {
+          "host": [
+            "https://items:8443"
+          ],
+          "url_pattern": "/items/{id}",
+          "extra_config": {
+            "backend/http/client": {
+              "no_redirect": true,
+              "send_body_on_redirect": true,
+              "proxy_address": "http://proxy:3128",
+              "client_tls": {
+                "allow_insecure_connections": true,
+                "ca_certs": [
+                  "./certs/ca.pem"
+                ],
+                "disable_system_ca_pool": true,
+                "min_version": "TLS12",
+                "curve_preferences": [
+                  23
+                ],
+                "client_certs": [
+                  {
+                    "certificate": "./certs/client.pem",
+                    "private_key": "./certs/client-key.pem"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "endpoint": "/v3/ws",
+      "extra_config": {
+        "websocket": {
+          "backoff_strategy": "linear-jitter",
+          "input_headers": [
+            "Cookie",
+            "Authorization"
+          ]
+        }
+      },
+      "backend": [
+        {
+          "host": [
+            "ws://chat:8888"
+          ],
+          "url_pattern": "/ws",
+          "disable_host_sanitize": true
+        }
+      ]
+    },
+    {
+      "endpoint": "/v3/chat",
+      "method": "POST",
+      "backend": [
+        {
+          "host": [
+            "https://bedrock-runtime.us-east-1.amazonaws.com"
+          ],
+          "url_pattern": "/model/invoke",
+          "method": "POST",
+          "extra_config": {
+            "ai/llm": {
+              "bedrock": {
+                "v1": {
+                  "credentials": "fake-credentials",
+                  "output_template": "./templates/output.tmpl",
+                  "variables": {
+                    "max_tokens": 1024
+                  }
+                }
+              },
+              "format": "anthropic"
+            }
+          }
+        },
+        {
+          "host": [
+            "https://llm:8000"
+          ],
+          "url_pattern": "/chat",
+          "method": "POST",
+          "extra_config": {
+            "ai/llm": {
+              "provider": "fast-chat"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
