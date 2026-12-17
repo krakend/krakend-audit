@@ -264,12 +264,13 @@ func parseComponents(cfg config.ExtraConfig) Component { // skipcq: GO-R1005
 				continue
 			}
 
-			if _, ok := cfg["name"].(string); !ok {
+			name, ok := cfg["name"].(string)
+			if !ok {
 				continue
 			}
-			// slot 0 stays 0, a custom plugin: KrakenD 3.0 has no built-ins here
-			res := make([]int, 2)
+			res := make([]int, 3)
 			res[PluginClientSlotOnLoadError] = pluginOnLoadError(cfg["on_load_error"])
+			res[PluginClientSlotNames] = addBit(0, clientPlugins[name])
 			components[c] = res
 
 		case proxy.Namespace:
@@ -1021,6 +1022,13 @@ var modifierPlugins = map[string]int{
 	"ip-filter": PluginModifierIPFilter,
 }
 
+// clientPlugins maps the built-in plugins of plugin/http-client to their bit
+// in PluginClientSlotNames. Any other name gets the zero value, PluginCustom.
+var clientPlugins = map[string]int{
+	"http-logger": PluginClientHTTPLogger,
+	"wildcard":    PluginClientWildcard,
+}
+
 // parsePluginList returns the component of a namespace with a plugins list
 // (see PluginSlotNames): the bits of the built-ins used, or PluginCustom for
 // any other name, the number of plugins, how many are not built-ins, and the
@@ -1042,8 +1050,12 @@ func parsePluginList(v interface{}, builtins map[string]int) []int {
 		if !ok {
 			continue
 		}
+		// the schema requires a name: an entry without one is not a plugin
+		name, ok := p["name"].(string)
+		if !ok || name == "" {
+			continue
+		}
 		res[PluginSlotCount]++
-		name, _ := p["name"].(string)
 		// a name missing from builtins gets the zero value, PluginCustom
 		bit, builtin := builtins[name]
 		if !builtin {

@@ -101,7 +101,8 @@ func ExampleParse() {
 	//             ],
 	//             "plugin/http-client": [
 	//               0,
-	//               0
+	//               0,
+	//               1
 	//             ]
 	//           }
 	//         }
@@ -601,7 +602,8 @@ func ExampleParse_v3() {
 	//           "c": {
 	//             "plugin/http-client": [
 	//               0,
-	//               0
+	//               0,
+	//               4
 	//             ],
 	//             "qos/http-cache": [
 	//               6
@@ -998,7 +1000,8 @@ func ExampleParse_v3Plugins() {
 	//           "c": {
 	//             "plugin/http-client": [
 	//               0,
-	//               2
+	//               2,
+	//               1
 	//             ],
 	//             "plugin/middleware": [
 	//               1,
@@ -1021,7 +1024,8 @@ func ExampleParse_v3Plugins() {
 	//           "c": {
 	//             "plugin/http-client": [
 	//               0,
-	//               0
+	//               0,
+	//               1
 	//             ]
 	//           }
 	//         }
@@ -1048,8 +1052,8 @@ func ExampleParse_v3Plugins() {
 	//     ],
 	//     "plugin/http-server": [
 	//       937,
-	//       7,
-	//       2,
+	//       8,
+	//       3,
 	//       7
 	//     ]
 	//   }

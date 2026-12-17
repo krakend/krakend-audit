@@ -201,6 +201,7 @@ func Test_parseComponents_pluginLists(t *testing.T) {
 			map[string]interface{}{"name": "ip-filter", "on_load_error": "exit"},
 			map[string]interface{}{"name": "custom", "on_load_error": "unknown"},
 			map[string]interface{}{"on_load_error": "passthrough"},
+			map[string]interface{}{"name": "", "on_load_error": "reject"},
 			"not an object",
 		},
 	}
@@ -210,11 +211,11 @@ func Test_parseComponents_pluginLists(t *testing.T) {
 		PluginMiddlewareNamespace: plugins,
 	})
 
-	exitAndPassthrough := addBit(addBit(0, PluginOnLoadErrorExit), PluginOnLoadErrorPassthrough)
+	exit := addBit(0, PluginOnLoadErrorExit)
 	for ns, want := range map[string][]int{
-		PluginHandlerNamespace:    {addBit(addBit(0, PluginCustom), PluginServerIPFilter), 3, 2, exitAndPassthrough},
-		PluginModifierNamespace:   {addBit(addBit(0, PluginCustom), PluginModifierIPFilter), 3, 2, exitAndPassthrough},
-		PluginMiddlewareNamespace: {addBit(0, PluginCustom), 3, 3, exitAndPassthrough},
+		PluginHandlerNamespace:    {addBit(addBit(0, PluginCustom), PluginServerIPFilter), 2, 1, exit},
+		PluginModifierNamespace:   {addBit(addBit(0, PluginCustom), PluginModifierIPFilter), 2, 1, exit},
+		PluginMiddlewareNamespace: {addBit(0, PluginCustom), 2, 2, exit},
 	} {
 		if have := c[ns]; !reflect.DeepEqual(have, want) {
 			t.Errorf("%s: have %v, want %v", ns, have, want)
@@ -266,9 +267,21 @@ func Test_parseComponents_pluginClient(t *testing.T) {
 		"name":          "no-redirect",
 		"on_load_error": "reject",
 	}})
-	want := []int{0, addBit(0, PluginOnLoadErrorReject)}
+	want := []int{0, addBit(0, PluginOnLoadErrorReject), addBit(0, PluginCustom)}
 	if have := c[PluginClientNamespace]; !reflect.DeepEqual(have, want) {
-		t.Errorf("have %v, want %v", have, want)
+		t.Errorf("removed built-in: have %v, want %v", have, want)
+	}
+
+	for name, bit := range map[string]int{
+		"http-logger": PluginClientHTTPLogger,
+		"wildcard":    PluginClientWildcard,
+		"my-plugin":   PluginCustom,
+	} {
+		c = parseComponents(config.ExtraConfig{PluginClientNamespace: map[string]interface{}{"name": name}})
+		want := []int{0, 0, addBit(0, bit)}
+		if have := c[PluginClientNamespace]; !reflect.DeepEqual(have, want) {
+			t.Errorf("%s: have %v, want %v", name, have, want)
+		}
 	}
 
 	c = parseComponents(config.ExtraConfig{PluginClientNamespace: map[string]interface{}{}})
@@ -278,7 +291,8 @@ func Test_parseComponents_pluginClient(t *testing.T) {
 }
 
 // TestPluginBits_retired guards against a built-in plugin taking the bit of a
-// plugin KrakenD 3.0 removed, which payloads from older gateways still carry.
+// plugin KrakenD 3.0 removed, which payloads from older gateways still carry,
+// or, in plugin/http-client, a bit with the number of a v2 id.
 func TestPluginBits_retired(t *testing.T) {
 	for ns, tc := range map[string]struct {
 		builtins map[string]int
@@ -286,6 +300,7 @@ func TestPluginBits_retired(t *testing.T) {
 	}{
 		PluginHandlerNamespace:  {serverPlugins, []int{PluginCustom, 1, 2, 4, 6}},
 		PluginModifierNamespace: {modifierPlugins, []int{PluginCustom, 1, 2}},
+		PluginClientNamespace:   {clientPlugins, []int{PluginCustom, 1, 3, 4}},
 	} {
 		for name, bit := range tc.builtins {
 			for _, r := range tc.retired {

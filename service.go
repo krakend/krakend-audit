@@ -336,8 +336,17 @@ const (
 // do not reuse them.
 const PluginModifierIPFilter = 3
 
-// PluginClientSlotOnLoadError is the slot of plugin/http-client with the
-// PluginOnLoadError* bit of on_load_error. Slot 0 is always 0, a custom
-// plugin: the values 1 to 4 were no-redirect, http-logger, static-filesystem
-// and http-proxy, which KrakenD 3.0 removed, so do not reuse them.
-const PluginClientSlotOnLoadError = 1
+// Slots of plugin/http-client, which holds a single plugin. Slot 0 is always
+// 0: older payloads carry there the id of a v2 built-in (1 no-redirect, 2
+// http-logger, 3 static-filesystem, 4 http-proxy), so it is not reused.
+const (
+	PluginClientSlotOnLoadError = 1 // PluginOnLoadError* bit of its on_load_error
+	PluginClientSlotNames       = 2 // PluginCustom or the PluginClient* bit of a built-in
+)
+
+// Bits of PluginClientSlotNames for the built-in plugins of plugin/http-client.
+// Bits 1, 3 and 4 stay unused, so that no bit has the number of a v2 id.
+const (
+	PluginClientHTTPLogger = 2
+	PluginClientWildcard   = 5
+)

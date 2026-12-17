@@ -37,6 +37,9 @@
         },
         {
           "name": "basic-auth"
+        },
+        {
+          "name": "redis-ratelimit"
         }
       ]
     }

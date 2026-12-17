@@ -167,9 +167,9 @@ func TestAudit_v3Rules(t *testing.T) {
 }
 
 // TestAudit_v3Plugins checks the rules that read the plugins of
-// tests/v3-plugins.json: its wildcard plugin raises 7.1.1, and the basic-auth
-// plugin, a custom one since KrakenD 3.0, neither raises 1.1.1 nor counts as
-// a rate limit for 3.1.2.
+// tests/v3-plugins.json: its wildcard plugin raises 7.1.1, while basic-auth
+// and redis-ratelimit, custom plugins since KrakenD 3.0, neither raise 1.1.1
+// nor count as a rate limit for 3.1.2.
 func TestAudit_v3Plugins(t *testing.T) {
 	cfg, err := parseV3Fixture("./tests/v3-plugins.json")
 	if err != nil {
