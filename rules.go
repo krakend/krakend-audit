@@ -27,13 +27,13 @@ func hasBasicAuth(s *Service) bool {
 		// old plugin basic auth
 		return true
 	}
-	if len(s.Components["auth/basic"]) > 0 && hasBit(s.Components["auth/basic"][0], 0) {
+	if len(s.Components["auth/basic"]) > 0 && hasBit(s.Components["auth/basic"][0], AuthBasicConfigured) {
 		// main server config has auth/basic enabled
 		return true
 	}
 
 	for _, e := range s.Endpoints {
-		if len(e.Components["auth/basic"]) > 0 && hasBit(e.Components["auth/basic"][0], 0) {
+		if len(e.Components["auth/basic"]) > 0 && hasBit(e.Components["auth/basic"][0], AuthBasicConfigured) {
 			return true
 		}
 	}
@@ -150,7 +150,7 @@ func hasMultipleUnsafeMethods(s *Service) bool {
 func hasSequentialProxy(s *Service) bool {
 	for _, e := range s.Endpoints {
 		p, ok := e.Components[proxy.Namespace]
-		if ok && len(p) > 0 && hasBit(p[0], 0) {
+		if ok && len(p) > 0 && hasBit(p[0], ProxySequential) {
 			return true
 		}
 	}
@@ -189,35 +189,38 @@ func hasNoCORS(s *Service) bool {
 }
 
 func hasBotdetectorDisabled(s *Service) bool {
-	_, ok := s.Components[botdetector.Namespace]
-	return !ok
+	return !hasServiceOrEndpointComponent(s, botdetector.Namespace)
+}
+
+// hasServiceOrEndpointComponent tells if the namespace is set at the service
+// level or in any endpoint
+func hasServiceOrEndpointComponent(s *Service, namespace string) bool {
+	if _, ok := s.Components[namespace]; ok {
+		return true
+	}
+	for _, e := range s.Endpoints {
+		if _, ok := e.Components[namespace]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 func hasNoRatelimit(s *Service) bool {
-	_, ok := s.Components[ratelimit.Namespace]
-	if ok {
+	if hasAnyComponent(s.Components, ratelimit.Namespace, "qos/ratelimit/service",
+		"qos/ratelimit/service/redis", "qos/ratelimit/tiered", "governance/quota") {
 		return false
 	}
 	for _, e := range s.Endpoints {
-		_, ok := e.Components[ratelimit.Namespace]
-		if ok {
-			return false
-		}
-		_, ok = e.Components[ratelimitProxy.Namespace]
-		if ok {
+		if hasAnyComponent(e.Components, ratelimit.Namespace, ratelimitProxy.Namespace,
+			"qos/ratelimit/router/redis", "qos/ratelimit/tiered", "governance/quota") {
 			return false
 		}
 		for _, b := range e.Backends {
-			_, ok := b.Components[ratelimitProxy.Namespace]
-			if ok {
+			if hasAnyComponent(b.Components, ratelimitProxy.Namespace, "governance/quota") {
 				return false
 			}
 		}
-	}
-
-	_, ok = s.Components["qos/ratelimit/service"]
-	if ok {
-		return false
 	}
 
 	serverPlugins, ok := s.Components[PluginHandlerNamespace]
@@ -230,6 +233,16 @@ func hasNoRatelimit(s *Service) bool {
 	}
 
 	return true
+}
+
+// hasAnyComponent tells if any of the namespaces is in the components
+func hasAnyComponent(c Component, namespaces ...string) bool {
+	for _, ns := range namespaces {
+		if _, ok := c[ns]; ok {
+			return true
+		}
+	}
+	return false
 }
 
 func hasNoCB(s *Service) bool {
@@ -271,7 +284,10 @@ func hasNoMetrics(s *Service) bool {
 			return false
 		}
 	}
-	return true
+
+	otel, ok := s.Components["telemetry/opentelemetry"]
+	// OTLP exporters with metrics enabled + prometheus exporters
+	return !ok || len(otel) < 5 || otel[2]+otel[4] < 1
 }
 
 func hasSeveralTelemetryComponents(s *Service) bool {

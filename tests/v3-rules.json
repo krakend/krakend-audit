@@ -1,0 +1,95 @@
+{
+  "$schema": "https://www.krakend.io/schema/v3.0/krakend.json",
+  "version": 4,
+  "name": "v3 rules, compliant",
+  "port": 8080,
+  "timeout": "2s",
+  "extra_config": {
+    "security/cors": {
+      "allow_origins": [
+        "https://example.com"
+      ]
+    },
+    "security/http": {
+      "frame_deny": true,
+      "content_type_nosniff": true
+    },
+    "redis": {
+      "connection_pools": [
+        {
+          "name": "shared",
+          "address": "redis:6379"
+        }
+      ]
+    },
+    "telemetry/opentelemetry": {
+      "service_name": "v3-rules",
+      "exporters": {
+        "otlp": [
+          {
+            "name": "collector",
+            "host": "otel-collector",
+            "port": 4317
+          }
+        ]
+      }
+    }
+  },
+  "endpoints": [
+    {
+      "endpoint": "/v3/products",
+      "extra_config": {
+        "proxy": {
+          "strategy": "fallback"
+        },
+        "security/bot-detector": {
+          "deny": [
+            "BadBot"
+          ]
+        },
+        "qos/ratelimit/router/redis": {
+          "connection_name": "shared",
+          "max_rate": 100,
+          "every": "1s"
+        }
+      },
+      "backend": [
+        {
+          "host": [
+            "http://catalog:8000"
+          ],
+          "url_pattern": "/products"
+        },
+        {
+          "host": [
+            "http://catalog-replica:8000"
+          ],
+          "url_pattern": "/products"
+        }
+      ]
+    },
+    {
+      "endpoint": "/v3/orders",
+      "extra_config": {
+        "proxy": {
+          "sequential": true,
+          "strategy": "parallel"
+        }
+      },
+      "backend": [
+        {
+          "host": [
+            "http://orders:8000"
+          ],
+          "url_pattern": "/orders"
+        },
+        {
+          "host": [
+            "http://invoices:8000"
+          ],
+          "url_pattern": "/invoices"
+        }
+      ]
+    }
+  ]
+}

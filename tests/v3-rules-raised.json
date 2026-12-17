@@ -1,0 +1,65 @@
+{
+  "$schema": "https://www.krakend.io/schema/v3.0/krakend.json",
+  "version": 4,
+  "name": "v3 rules, raised",
+  "port": 8080,
+  "timeout": "2s",
+  "extra_config": {
+    "telemetry/opentelemetry": {
+      "service_name": "v3-rules-raised",
+      "exporters": {
+        "otlp": [
+          {
+            "name": "collector",
+            "host": "otel-collector",
+            "port": 4317,
+            "disable_metrics": true
+          }
+        ],
+        "prometheus": [
+          {
+            "name": "local",
+            "port": 9091,
+            "disable_metrics": true
+          }
+        ]
+      }
+    }
+  },
+  "endpoints": [
+    {
+      "endpoint": "/v3/orders",
+      "extra_config": {
+        "security/cors": {
+          "allow_origins": [
+            "https://example.com"
+          ]
+        },
+        "security/http": {
+          "frame_deny": true,
+          "content_type_nosniff": true
+        },
+        "auth/basic": {
+          "htpasswd_path": "/etc/krakend/.htpasswd"
+        },
+        "proxy": {
+          "strategy": "sequential"
+        }
+      },
+      "backend": [
+        {
+          "host": [
+            "http://orders:8000"
+          ],
+          "url_pattern": "/orders"
+        },
+        {
+          "host": [
+            "http://invoices:8000"
+          ],
+          "url_pattern": "/invoices"
+        }
+      ]
+    }
+  ]
+}

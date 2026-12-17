@@ -30,6 +30,36 @@ func Test_hasBasicAuth(t *testing.T) {
 	if hasBasicAuth(&Service{Components: Component{PluginHandlerNamespace: []int{0}}}) {
 		t.Error("false positive")
 	}
+
+	if !hasBasicAuth(&Service{Components: Component{"auth/basic": []int{1 << AuthBasicConfigured}}}) {
+		t.Error("false negative at service level")
+	}
+
+	if !hasBasicAuth(&Service{Endpoints: []Endpoint{{Components: Component{"auth/basic": []int{1 << AuthBasicConfigured}}}}}) {
+		t.Error("false negative at endpoint level")
+	}
+
+	if hasBasicAuth(&Service{Components: Component{"auth/basic": []int{}}}) {
+		t.Error("false positive on an empty component")
+	}
+}
+
+func Test_hasSequentialProxy(t *testing.T) {
+	withProxy := func(v int) *Service {
+		return &Service{Endpoints: []Endpoint{{Components: Component{"proxy": []int{v}}}}}
+	}
+
+	if !hasSequentialProxy(withProxy(1 << ProxySequential)) {
+		t.Error("false negative")
+	}
+
+	if hasSequentialProxy(withProxy(1 << ProxyFallback)) {
+		t.Error("false positive on a fallback proxy")
+	}
+
+	if hasSequentialProxy(&Service{Endpoints: []Endpoint{{}}}) {
+		t.Error("false positive")
+	}
 }
 
 func Test_hasApiKeys(t *testing.T) {
@@ -90,6 +120,11 @@ func Test_hasNoHTTPSecure(t *testing.T) {
 		t.Error("false positive")
 	}
 
+	// security/http only works at the service level
+	if !hasNoHTTPSecure(&Service{Endpoints: []Endpoint{{}, {Components: Component{httpsecure.Namespace: []int{}}}}}) {
+		t.Error("false negative with an endpoint-only config")
+	}
+
 	if !hasNoHTTPSecure(&Service{Components: Component{}}) {
 		t.Error("false negative")
 	}
@@ -110,6 +145,11 @@ func Test_hasNoCORS(t *testing.T) {
 		t.Error("false positive")
 	}
 
+	// security/cors only works at the service level
+	if !hasNoCORS(&Service{Endpoints: []Endpoint{{}, {Components: Component{cors.Namespace: []int{}}}}}) {
+		t.Error("false negative with an endpoint-only config")
+	}
+
 	if !hasNoCORS(&Service{Components: Component{}}) {
 		t.Error("false negative")
 	}
@@ -118,6 +158,10 @@ func Test_hasNoCORS(t *testing.T) {
 func Test_hasBotdetectorDisabled(t *testing.T) {
 	if hasBotdetectorDisabled(&Service{Components: Component{botdetector.Namespace: []int{1 << 17}}}) {
 		t.Error("false positive")
+	}
+
+	if hasBotdetectorDisabled(&Service{Endpoints: []Endpoint{{}, {Components: Component{botdetector.Namespace: []int{}}}}}) {
+		t.Error("false positive at endpoint level")
 	}
 
 	if !hasBotdetectorDisabled(&Service{Components: Component{}}) {
@@ -137,6 +181,20 @@ func Test_hasNoRatelimit(t *testing.T) {
 	}
 	if hasNoRatelimit(&Service{Endpoints: []Endpoint{{Backends: []Backend{{Components: Component{ratelimitProxy.Namespace: []int{1 << 17}}}}}}}) {
 		t.Error("false positive")
+	}
+
+	for _, ns := range []string{"qos/ratelimit/service", "qos/ratelimit/service/redis", "qos/ratelimit/tiered", "governance/quota"} {
+		if hasNoRatelimit(&Service{Components: Component{ns: []int{}}}) {
+			t.Errorf("false positive with %s at service level", ns)
+		}
+	}
+	for _, ns := range []string{"qos/ratelimit/router/redis", "qos/ratelimit/tiered", "governance/quota"} {
+		if hasNoRatelimit(&Service{Endpoints: []Endpoint{{Components: Component{ns: []int{}}}}}) {
+			t.Errorf("false positive with %s at endpoint level", ns)
+		}
+	}
+	if hasNoRatelimit(&Service{Endpoints: []Endpoint{{Backends: []Backend{{Components: Component{"governance/quota": []int{}}}}}}}) {
+		t.Error("false positive with governance/quota at backend level")
 	}
 
 	if !hasNoRatelimit(&Service{Components: Component{}}) {
@@ -190,9 +248,22 @@ func Test_hasNoMetrics(t *testing.T) {
 	if hasNoMetrics(&Service{Components: Component{"telemetry/instana": []int{1 << 17}}}) {
 		t.Error("false positive")
 	}
+	// opentelemetry slots: period, sample rate, OTLP metrics, OTLP traces, prometheus
+	if hasNoMetrics(&Service{Components: Component{"telemetry/opentelemetry": []int{30, 25, 1, 0, 0}}}) {
+		t.Error("false positive with OTLP metrics")
+	}
+	if hasNoMetrics(&Service{Components: Component{"telemetry/opentelemetry": []int{30, 25, 0, 1, 1}}}) {
+		t.Error("false positive with prometheus")
+	}
 
 	if !hasNoMetrics(&Service{Components: Component{}}) {
 		t.Error("false negative")
+	}
+	if !hasNoMetrics(&Service{Components: Component{"telemetry/opentelemetry": []int{30, 25, 0, 1, 0}}}) {
+		t.Error("false negative with opentelemetry exporting only traces")
+	}
+	if !hasNoMetrics(&Service{Components: Component{"telemetry/opentelemetry": []int{}}}) {
+		t.Error("false negative with an empty opentelemetry component")
 	}
 }
 
