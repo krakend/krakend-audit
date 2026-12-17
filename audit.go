@@ -148,6 +148,7 @@ var ruleSet = []Rule{
 	// 7.2 Component Deprecations
 	NewRule("7.2.1", SeverityHigh, "Remove the telemetry/ganalytics component: it was removed in KrakenD v3 and its configuration is ignored. Please visit https://www.krakend.io/docs/telemetry/opentelemetry/ to upgrade to OpenTelemetry.", hasDeprecatedGanalytics),
 	NewRule("7.2.2", SeverityHigh, "Remove the telemetry/instana component: it was removed in KrakenD v3 and its configuration is ignored. Please visit https://www.krakend.io/docs/telemetry/opentelemetry/ to upgrade to OpenTelemetry.", hasDeprecatedInstana),
+	NewRule("7.2.5", SeverityHigh, "Remove the telemetry/metrics component: it was removed in KrakenD v3.1 and its configuration is ignored. Please visit https://www.krakend.io/docs/telemetry/opentelemetry/ to upgrade to OpenTelemetry.", hasRemovedMetrics),
 
 	// 7.3 Config field deprectaions
 	NewRule("7.3.1", SeverityMedium, "Avoid using 'private_key' and 'public_key' and use the 'keys' array.", hasDeprecatedTLSPrivPubKey),

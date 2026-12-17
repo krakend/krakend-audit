@@ -263,6 +263,15 @@ func Test_hasNoMetrics(t *testing.T) {
 	}
 }
 
+func Test_hasRemovedMetrics(t *testing.T) {
+	if !hasRemovedMetrics(&Service{Components: Component{"telemetry/metrics": []int{}}}) {
+		t.Error("false negative")
+	}
+	if hasRemovedMetrics(&Service{Components: Component{"telemetry/opentelemetry": []int{30, 25, 1, 0, 1}}}) {
+		t.Error("false positive")
+	}
+}
+
 func Test_hasTelemetryMissingName(t *testing.T) {
 	named := addBit(0, ServiceHasName)
 	otelNamed := []int{30, 25, 0, 1, 1, 1}

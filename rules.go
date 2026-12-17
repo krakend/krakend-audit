@@ -304,9 +304,7 @@ func hasSeveralTelemetryComponents(s *Service) bool {
 }
 
 func hasNoTracing(s *Service) bool {
-	// this replaces old check for opencensus
-	ok1 := false
-	_, ok2 := s.Components["telemetry/newrelic"]
+	_, ok := s.Components["telemetry/newrelic"]
 
 	otel, okOTEL := s.Components["telemetry/opentelemetry"]
 	if okOTEL {
@@ -315,7 +313,7 @@ func hasNoTracing(s *Service) bool {
 			okOTEL = false
 		}
 	}
-	return !ok1 && !ok2 && !okOTEL
+	return !ok && !okOTEL
 }
 
 func hasDeprecatedInstana(s *Service) bool {
@@ -325,6 +323,11 @@ func hasDeprecatedInstana(s *Service) bool {
 
 func hasDeprecatedGanalytics(s *Service) bool {
 	_, ok := s.Components["telemetry/ganalytics"]
+	return ok
+}
+
+func hasRemovedMetrics(s *Service) bool {
+	_, ok := s.Components["telemetry/metrics"]
 	return ok
 }
 

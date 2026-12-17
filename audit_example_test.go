@@ -156,4 +156,5 @@ func ExampleAudit_removedTelemetry() {
 	// 4.3.1 MEDIUM  	Use the improved logging component for better log parsing.
 	// 7.2.1 HIGH  	Remove the telemetry/ganalytics component: it was removed in KrakenD v3 and its configuration is ignored. Please visit https://www.krakend.io/docs/telemetry/opentelemetry/ to upgrade to OpenTelemetry.
 	// 7.2.2 HIGH  	Remove the telemetry/instana component: it was removed in KrakenD v3 and its configuration is ignored. Please visit https://www.krakend.io/docs/telemetry/opentelemetry/ to upgrade to OpenTelemetry.
+	// 7.2.5 HIGH  	Remove the telemetry/metrics component: it was removed in KrakenD v3.1 and its configuration is ignored. Please visit https://www.krakend.io/docs/telemetry/opentelemetry/ to upgrade to OpenTelemetry.
 }
