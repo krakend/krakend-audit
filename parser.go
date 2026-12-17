@@ -828,8 +828,15 @@ func parseProxy(cfg config.ExtraConfig) int {
 		res = addBit(res, 4)
 	}
 
-	v, ok = cfg["decompress_gzip"].(bool)
-	if ok && v {
+	return res | parseProxyRequestOptions(cfg)
+}
+
+// parseProxyRequestOptions returns the proxy bits of the v3 request options:
+// decompress_gzip, max_payload, sequential_propagated_params and
+// force_sandboxed_request.
+func parseProxyRequestOptions(cfg config.ExtraConfig) int {
+	res := 0
+	if v, ok := cfg["decompress_gzip"].(bool); ok && v {
 		res = addBit(res, ProxyDecompressGzip)
 	}
 
@@ -841,8 +848,7 @@ func parseProxy(cfg config.ExtraConfig) int {
 		res = addBit(res, ProxySequentialPropagatedParams)
 	}
 
-	v, ok = cfg["force_sandboxed_request"].(bool)
-	if ok && v {
+	if v, ok := cfg["force_sandboxed_request"].(bool); ok && v {
 		res = addBit(res, ProxyForceSandboxedRequest)
 	}
 	return res
