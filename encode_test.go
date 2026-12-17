@@ -209,8 +209,8 @@ func TestComponentAlias_unique(t *testing.T) {
 // v31Namespaces lists the service, endpoint, backend and workflow extra_config
 // namespaces of the v3.1 schema, and the ones of the async agents.
 var v31Namespaces = []string{
-	"ai/classifiers", "ai/llm", "ai/mcp", "ai/prompt-guard", "ai/providers",
-	"ai/router", "ai/semantic-cache",
+	"ai/classifiers", "ai/governance", "ai/llm", "ai/mcp", "ai/prompt-guard",
+	"ai/providers", "ai/router", "ai/semantic-cache",
 	"async/amqp", "async/kafka", "async/mem",
 	"auth/api-keys", "auth/aws-sigv4", "auth/basic", "auth/client-credentials",
 	"auth/gcp", "auth/ntlm", "auth/revoker", "auth/signer", "auth/validator",

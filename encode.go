@@ -150,6 +150,7 @@ var componentAlias = map[string]string{
 	"validation/cel":                        "60",
 	"validation/json-schema":                "61",
 	"workflow":                              "62",
+	"ai/governance":                         "63",
 }
 
 func applyAlias(s Service) Service {
