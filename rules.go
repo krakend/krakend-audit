@@ -22,11 +22,6 @@ func hasBit(x, y int) bool {
 }
 
 func hasBasicAuth(s *Service) bool {
-	// check basic auth in plugin
-	if len(s.Components[PluginHandlerNamespace]) > 0 && hasBit(s.Components[PluginHandlerNamespace][0], parseServerPlugin("basic-auth")) {
-		// old plugin basic auth
-		return true
-	}
 	if len(s.Components["auth/basic"]) > 0 && hasBit(s.Components["auth/basic"][0], AuthBasicConfigured) {
 		// main server config has auth/basic enabled
 		return true
@@ -59,17 +54,12 @@ func hasTelemetryMissingName(s *Service) bool {
 
 func hasDeprecatedServerPlugin(pluginName string) func(s *Service) bool {
 	return func(s *Service) bool {
-		serverPlugins, ok := s.Components[PluginHandlerNamespace]
-		if !ok {
+		plugins := s.Components[PluginHandlerNamespace]
+		if len(plugins) <= PluginSlotNames {
 			return false
 		}
-		if len(serverPlugins) < 1 {
-			return false
-		}
-		if hasBit(serverPlugins[0], parseServerPlugin(pluginName)) {
-			return true
-		}
-		return false
+		bit, ok := serverPlugins[pluginName]
+		return ok && hasBit(plugins[PluginSlotNames], bit)
 	}
 }
 
@@ -231,15 +221,6 @@ func hasNoRatelimit(s *Service) bool {
 			if hasAnyComponent(b.Components, ratelimitProxy.Namespace, "governance/quota") {
 				return false
 			}
-		}
-	}
-
-	serverPlugins, ok := s.Components[PluginHandlerNamespace]
-	if ok && len(serverPlugins) > 0 {
-		pluginsBitset := serverPlugins[0]
-		redisRateLimitBit := parseServerPlugin("redis-ratelimit")
-		if hasBit(pluginsBitset, redisRateLimitBit) {
-			return false
 		}
 	}
 

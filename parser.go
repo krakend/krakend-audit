@@ -238,29 +238,25 @@ func parseComponents(cfg config.ExtraConfig) Component { // skipcq: GO-R1005
 	components := Component{}
 	for c, v := range cfg {
 		switch c {
-		case PluginHandlerNamespace:
+		case PluginServiceNamespace:
 			cfg, ok := v.(map[string]interface{})
 			if !ok {
+				components[c] = []int{}
 				continue
 			}
+			// folder and pattern are left out: folder is sensitive
+			res := make([]int, 1)
+			res[PluginServiceSlotOnLoadDefaultError] = pluginOnLoadError(cfg["on_load_default_error"])
+			components[c] = res
 
-			if n, ok := cfg["name"].(string); ok {
-				components[c] = []int{addBit(0, parseServerPlugin(n))}
-				continue
-			}
+		case PluginHandlerNamespace:
+			components[c] = parsePluginList(v, serverPlugins)
 
-			if ns, ok := cfg["name"].([]interface{}); ok {
-				vs := 0
-				for _, raw := range ns {
-					n, ok := raw.(string)
-					if !ok {
-						continue
-					}
-					vs = addBit(vs, parseServerPlugin(n))
-				}
-				components[c] = []int{vs}
-				continue
-			}
+		case PluginModifierNamespace:
+			components[c] = parsePluginList(v, modifierPlugins)
+
+		case PluginMiddlewareNamespace:
+			components[c] = parsePluginList(v, nil)
 
 		case PluginClientNamespace:
 			cfg, ok := v.(map[string]interface{})
@@ -268,31 +264,13 @@ func parseComponents(cfg config.ExtraConfig) Component { // skipcq: GO-R1005
 				continue
 			}
 
-			n, ok := cfg["name"].(string)
-			if !ok {
+			if _, ok := cfg["name"].(string); !ok {
 				continue
 			}
-			components[c] = []int{parseClientPlugin(n)}
-
-		case PluginModifierNamespace:
-			cfg, ok := v.(map[string]interface{})
-			if !ok {
-				continue
-			}
-
-			ns, ok := cfg["name"].([]interface{})
-			if !ok {
-				continue
-			}
-			vs := 0
-			for _, raw := range ns {
-				n, ok := raw.(string)
-				if !ok {
-					continue
-				}
-				vs = addBit(vs, parseRespReqPlugin(n))
-			}
-			components[c] = []int{vs}
+			// slot 0 stays 0, a custom plugin: KrakenD 3.0 has no built-ins here
+			res := make([]int, 2)
+			res[PluginClientSlotOnLoadError] = pluginOnLoadError(cfg["on_load_error"])
+			components[c] = res
 
 		case proxy.Namespace:
 			cfg, ok := v.(map[string]interface{})
@@ -1027,50 +1005,66 @@ func enumIndex(v string, values []string) int {
 	return 0
 }
 
-func parseServerPlugin(name string) int {
-	switch name {
-	case "static-filesystem":
-		return 1
-	case "basic-auth":
-		return 2
-	case "geoip":
-		return 3
-	case "redis-ratelimit":
-		return 4
-	case "url-rewrite":
-		return 5
-	case "virtualhost":
-		return 6
-	case "wildcard":
-		return 7
-	case "ip-filter":
-		return 8
-	case "jwk-aggregator":
-		return 9
-	}
-	return 0
+// serverPlugins maps the built-in plugins of plugin/http-server to their bit
+// in PluginSlotNames.
+var serverPlugins = map[string]int{
+	"geoip":          PluginServerGeoIP,
+	"url-rewrite":    PluginServerURLRewrite,
+	"wildcard":       PluginServerWildcard,
+	"ip-filter":      PluginServerIPFilter,
+	"jwk-aggregator": PluginServerJWKAggregator,
 }
 
-func parseClientPlugin(name string) int {
-	switch name {
-	case "no-redirect":
-		return 1
-	case "http-logger":
-		return 2
-	case "static-filesystem":
-		return 3
-	case "http-proxy":
-		return 4
-	}
-	return 0
+// modifierPlugins maps the built-in plugins of plugin/req-resp-modifier to
+// their bit in PluginSlotNames.
+var modifierPlugins = map[string]int{
+	"ip-filter": PluginModifierIPFilter,
 }
 
-func parseRespReqPlugin(name string) int {
-	switch name {
-	case "response-schema-validator":
-		return 1
-	case "content-replacer":
-		return 2
+// parsePluginList returns the component of a namespace with a plugins list
+// (see PluginSlotNames): the bits of the built-ins used, or PluginCustom for
+// any other name, the number of plugins, how many are not built-ins, and the
+// bitset of their on_load_error. A config without a plugins list, like the v2
+// name list, is only noted as present.
+func parsePluginList(v interface{}, builtins map[string]int) []int {
+	cfg, ok := v.(map[string]interface{})
+	if !ok {
+		return []int{}
+	}
+	plugins, ok := cfg["plugins"].([]interface{})
+	if !ok {
+		return []int{}
+	}
+
+	res := make([]int, 4)
+	for _, p := range plugins {
+		p, ok := p.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		res[PluginSlotCount]++
+		name, _ := p["name"].(string)
+		// a name missing from builtins gets the zero value, PluginCustom
+		bit, builtin := builtins[name]
+		if !builtin {
+			res[PluginSlotCustom]++
+		}
+		res[PluginSlotNames] = addBit(res[PluginSlotNames], bit)
+		res[PluginSlotOnLoadError] |= pluginOnLoadError(p["on_load_error"])
+	}
+	return res
+}
+
+// pluginOnLoadError returns the PluginOnLoadError* bit of an on_load_error or
+// on_load_default_error value, or 0 when it is unset or unknown.
+func pluginOnLoadError(v interface{}) int {
+	switch v {
+	case "exit":
+		return addBit(0, PluginOnLoadErrorExit)
+	case "reject":
+		return addBit(0, PluginOnLoadErrorReject)
+	case "passthrough":
+		return addBit(0, PluginOnLoadErrorPassthrough)
 	}
 	return 0
 }

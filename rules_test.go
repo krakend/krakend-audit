@@ -19,8 +19,9 @@ import (
 )
 
 func Test_hasBasicAuth(t *testing.T) {
-	if !hasBasicAuth(&Service{Components: Component{PluginHandlerNamespace: []int{4}}}) {
-		t.Error("false negative")
+	// bit 2 was the basic-auth plugin, which KrakenD 3.0 removed
+	if hasBasicAuth(&Service{Components: Component{PluginHandlerNamespace: []int{1 << 2}}}) {
+		t.Error("false positive on the retired basic-auth plugin")
 	}
 
 	if hasBasicAuth(&Service{Components: Component{}}) {
@@ -199,6 +200,34 @@ func Test_hasNoRatelimit(t *testing.T) {
 
 	if !hasNoRatelimit(&Service{Components: Component{}}) {
 		t.Error("false negative")
+	}
+	// bit 4 was the redis-ratelimit plugin, which KrakenD 3.0 removed
+	if !hasNoRatelimit(&Service{Components: Component{PluginHandlerNamespace: []int{1 << 4, 1, 0, 0}}}) {
+		t.Error("false negative with the retired redis-ratelimit plugin")
+	}
+}
+
+func Test_hasDeprecatedServerPlugin(t *testing.T) {
+	hasWildcard := hasDeprecatedServerPlugin("wildcard")
+
+	if !hasWildcard(&Service{Components: Component{PluginHandlerNamespace: []int{1 << PluginServerWildcard, 1, 0, 0}}}) {
+		t.Error("false negative")
+	}
+	// payloads from v2 gateways only have slot 0
+	if !hasWildcard(&Service{Components: Component{PluginHandlerNamespace: []int{1 << PluginServerWildcard}}}) {
+		t.Error("false negative on a v2 payload")
+	}
+	if hasWildcard(&Service{Components: Component{PluginHandlerNamespace: []int{1 << PluginServerGeoIP, 1, 0, 0}}}) {
+		t.Error("false positive with another built-in")
+	}
+	if hasWildcard(&Service{Components: Component{PluginHandlerNamespace: []int{}}}) {
+		t.Error("false positive on an empty component")
+	}
+	if hasWildcard(&Service{Components: Component{}}) {
+		t.Error("false positive without plugins")
+	}
+	if hasDeprecatedServerPlugin("unknown")(&Service{Components: Component{PluginHandlerNamespace: []int{1 << PluginCustom, 1, 1, 0}}}) {
+		t.Error("false positive on a name that is not a built-in")
 	}
 }
 

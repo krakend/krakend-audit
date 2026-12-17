@@ -45,8 +45,10 @@
       "startegy": "ip"
     },
     "plugin/http-server": {
-      "name": [
-        "basic-auth"
+      "plugins": [
+        {
+          "name": "wildcard"
+        }
       ]
     },
     "router": {

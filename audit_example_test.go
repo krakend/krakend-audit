@@ -46,7 +46,8 @@ func ExampleAudit() {
 	// 15: 5.1.5 MEDIUM  	Declare explicit endpoints instead of using /__catchall.
 	// 16: 5.1.6 MEDIUM  	Avoid using multiple write methods in endpoint definitions.
 	// 17: 5.1.7 MEDIUM  	Avoid using sequential proxy.
-	// 18: 7.3.1 MEDIUM  	Avoid using 'private_key' and 'public_key' and use the 'keys' array.
+	// 18: 7.1.1 HIGH  	Avoid using deprecated plugin wildcard. Please visit https://www.krakend.io/docs/enterprise/endpoints/wildcard/#upgrading-from-the-old-wildcard-plugin-before-v23 to upgrade to the new Wildcard.
+	// 19: 7.3.1 MEDIUM  	Avoid using 'private_key' and 'public_key' and use the 'keys' array.
 }
 
 func ExampleAudit_cb() {
