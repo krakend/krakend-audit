@@ -158,8 +158,10 @@ const (
 
 // Slots of Service.Details after the Service* bitset in slot 0.
 const (
-	ServiceSlotTLSKeys       = 1 // number of entries in tls.keys
-	ServiceSlotTLSMinVersion = 2 // tls.min_version, see TLSVersions
+	ServiceSlotTLSKeys             = 1 // number of entries in tls.keys
+	ServiceSlotTLSMinVersion       = 2 // tls.min_version, see TLSVersions
+	ServiceSlotClientTLS           = 3 // ClientTLS* bitset of the root client_tls
+	ServiceSlotClientTLSMinVersion = 4 // root client_tls.min_version, see TLSVersions
 )
 
 const (
@@ -264,7 +266,7 @@ const (
 	BackendComponentHTTPClientSlotTLSMinVersion = 2 // client_tls.min_version, see TLSVersions
 )
 
-// Bits of a client_tls object, as parseClientTLS returns them.
+// Bits of a client_tls object, as clientTLSBits returns them.
 const (
 	ClientTLSAllowInsecureConnections = iota
 	ClientTLSClientCerts

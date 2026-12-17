@@ -55,8 +55,8 @@ func TestParse(t *testing.T) {
 		t.Errorf("unexpected number of agents. have: %d, want: %d", len(result.Agents), len(cfg.AsyncAgents))
 	}
 
-	if len(result.Details) != 3 {
-		t.Errorf("unexpected number of details. have: %d, want: 3", len(result.Details))
+	if len(result.Details) != 5 {
+		t.Errorf("unexpected number of details. have: %d, want: 5", len(result.Details))
 		return
 	}
 
@@ -117,12 +117,35 @@ func TestParseRouter_errorBodyAndGzipProfile(t *testing.T) {
 	}{
 		{"error_body before v3", config.ExtraConfig{"error_body": true}, addBit(0, RouterErrorBody)},
 		{"empty error_body", config.ExtraConfig{"error_body": map[string]interface{}{}}, 0},
+		{"error_body with a comment only", config.ExtraConfig{"error_body": map[string]interface{}{"@comment": "no body"}}, 0},
+		{"error_body with 404", config.ExtraConfig{"error_body": map[string]interface{}{"404": map[string]interface{}{"msg": "not found"}}}, addBit(0, RouterErrorBody)},
+		{"error_body with 405", config.ExtraConfig{"error_body": map[string]interface{}{"405": map[string]interface{}{"msg": "not allowed"}}}, addBit(0, RouterErrorBody)},
 		{"gzip_profile balanced", config.ExtraConfig{"gzip_profile": "balanced"}, 0},
 		{"gzip_profile compression", config.ExtraConfig{"gzip_profile": "compression"}, addBit(0, RouterGzipProfileCompression)},
 	} {
 		if got := parseRouter(tc.cfg); got != tc.want {
 			t.Errorf("%s: have %d, want %d", tc.name, got, tc.want)
 		}
+	}
+}
+
+func TestParse_rootClientTLS(t *testing.T) {
+	d := Parse(&config.ServiceConfig{ClientTLS: &config.ClientTLS{
+		AllowInsecureConnections: true,
+		CaCerts:                  []string{"ca.pem"},
+		DisableSystemCaPool:      true,
+		ClientCerts:              []config.ClientTLSCert{{Certificate: "cert.pem", PrivateKey: "key.pem"}},
+		MinVersion:               "TLS13",
+	}}).Details
+	wantBits := addBit(addBit(addBit(addBit(0, ClientTLSAllowInsecureConnections), ClientTLSClientCerts), ClientTLSCaCerts), ClientTLSDisableSystemCaPool)
+	if d[ServiceSlotClientTLS] != wantBits {
+		t.Errorf("client_tls bits: have %d, want %d", d[ServiceSlotClientTLS], wantBits)
+	}
+	if want := enumIndex("TLS13", TLSVersions); d[ServiceSlotClientTLSMinVersion] != want {
+		t.Errorf("client_tls min_version: have %d, want %d", d[ServiceSlotClientTLSMinVersion], want)
+	}
+	if !hasBit(d[0], ServiceAllowInsecureConnections) {
+		t.Error("allow_insecure_connections not reported in slot 0")
 	}
 }
 

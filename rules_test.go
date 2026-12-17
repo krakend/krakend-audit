@@ -284,6 +284,8 @@ func Test_hasTelemetryMissingName(t *testing.T) {
 		{"otel with root name", Service{Details: []int{named}, Components: Component{"telemetry/opentelemetry": otelUnnamed}}, false},
 		{"metrics without name", Service{Details: []int{0}, Components: Component{metrics.Namespace: []int{}}}, true},
 		{"metrics with root name", Service{Details: []int{named}, Components: Component{metrics.Namespace: []int{}}}, false},
+		{"otel with service_name and newrelic", Service{Details: []int{0}, Components: Component{"telemetry/opentelemetry": otelNamed, "telemetry/newrelic": []int{}}}, true},
+		{"otel with service_name, newrelic and root name", Service{Details: []int{named}, Components: Component{"telemetry/opentelemetry": otelNamed, "telemetry/newrelic": []int{}}}, false},
 	} {
 		if got := hasTelemetryMissingName(&tc.s); got != tc.want {
 			t.Errorf("%s: have %v, want %v", tc.name, got, tc.want)

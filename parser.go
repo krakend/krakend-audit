@@ -82,8 +82,16 @@ func Parse(cfg *config.ServiceConfig) Service { // skipcq: GO-R1005
 		v1 = addBit(v1, ServiceHasName)
 	}
 
+	d := make([]int, 5)
+	d[0] = v1
+	d[ServiceSlotTLSKeys] = numTLSKeys
+	d[ServiceSlotTLSMinVersion] = tlsMinVersion
+	if cfg.ClientTLS != nil {
+		d[ServiceSlotClientTLS], d[ServiceSlotClientTLSMinVersion] = clientTLSBits(cfg.ClientTLS)
+	}
+
 	return Service{
-		Details:    []int{v1, numTLSKeys, tlsMinVersion},
+		Details:    d,
 		Agents:     parseAsyncAgents(cfg.AsyncAgents),
 		Endpoints:  parseEndpoints(cfg.Endpoints),
 		Components: parseComponents(cfg.ExtraConfig),
@@ -676,12 +684,12 @@ func parseComponents(cfg config.ExtraConfig) Component { // skipcq: GO-R1005
 
 func parseRouter(cfg config.ExtraConfig) int { // skipcq: GO-R1005
 	res := 0
-	// error_body is a boolean before v3 and an object keyed by status code in v3
 	v, ok := cfg["error_body"].(bool)
 	if ok && v {
 		res = addBit(res, RouterErrorBody)
 	}
-	if eb, ok := cfg["error_body"].(map[string]interface{}); ok && len(eb) > 0 {
+	// the router only returns a custom body for the 404 and 405 keys
+	if eb, ok := cfg["error_body"].(map[string]interface{}); ok && (eb["404"] != nil || eb["405"] != nil) {
 		res = addBit(res, RouterErrorBody)
 	}
 
@@ -768,8 +776,7 @@ func parseRouter(cfg config.ExtraConfig) int { // skipcq: GO-R1005
 		res = addBit(res, RouterHideVersionHeader)
 	}
 
-	// use_h2c is no longer in the v3 router schema, but reading it is
-	// harmless and keeps older configs reported
+	// use_h2c left the router schema in v2.9 for the root one, but lura's gin router still applies it
 	v, ok = cfg["use_h2c"].(bool)
 	if ok && v {
 		res = addBit(res, RouterUseH2C)
@@ -890,6 +897,12 @@ func parseClientTLS(cfg map[string]interface{}) (bits, minVersion int) {
 	if err := mapstructure.Decode(cfg, &cTLS); err != nil {
 		return 0, 0
 	}
+	return clientTLSBits(&cTLS)
+}
+
+// clientTLSBits returns the ClientTLS* bitset of a client_tls config and its
+// min_version (see TLSVersions).
+func clientTLSBits(cTLS *config.ClientTLS) (bits, minVersion int) {
 	if cTLS.AllowInsecureConnections {
 		bits = addBit(bits, ClientTLSAllowInsecureConnections)
 	}
@@ -924,11 +937,12 @@ func parseLua(cfg map[string]interface{}) []int {
 	if v, ok := cfg["skip_next"].(bool); ok && v {
 		f = addBit(f, LuaSkipNext)
 	}
-	sources := 0
+	res := make([]int, 2)
+	res[0] = f
 	if v, ok := cfg["sources"].([]interface{}); ok {
-		sources = len(v)
+		res[LuaSlotSources] = len(v)
 	}
-	return []int{f, sources}
+	return res
 }
 
 // parseMCPServers returns the ai/mcp component of a servers list: the number

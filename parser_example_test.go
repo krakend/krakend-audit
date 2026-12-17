@@ -26,6 +26,8 @@ func ExampleParse() {
 	//   "d": [
 	//     7220,
 	//     0,
+	//     0,
+	//     0,
 	//     0
 	//   ],
 	//   "a": null,
@@ -452,6 +454,8 @@ func ExampleParse_withRevokerServer() {
 	//   "d": [
 	//     0,
 	//     0,
+	//     0,
+	//     0,
 	//     0
 	//   ],
 	//   "a": null,
@@ -527,7 +531,9 @@ func ExampleParse_v3() {
 	//   "d": [
 	//     11365,
 	//     1,
-	//     5
+	//     5,
+	//     0,
+	//     4
 	//   ],
 	//   "a": [
 	//     {
@@ -781,7 +787,9 @@ func ExampleParse_v3Components() {
 	//   "d": [
 	//     96,
 	//     2,
-	//     4
+	//     4,
+	//     0,
+	//     0
 	//   ],
 	//   "a": null,
 	//   "e": [
