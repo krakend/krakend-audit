@@ -12,7 +12,6 @@ import (
 	httpsecure "github.com/krakend/krakend-httpsecure/v3"
 	jose "github.com/krakend/krakend-jose/v3"
 	logstash "github.com/krakend/krakend-logstash/v3"
-	metrics "github.com/krakend/krakend-metrics/v3"
 	ratelimitProxy "github.com/krakend/krakend-ratelimit/v4/proxy"
 	ratelimit "github.com/krakend/krakend-ratelimit/v4/router"
 	router "github.com/luraproject/lura/v3/router/gin"
@@ -236,16 +235,7 @@ func Test_hasTimeoutBiggerThan(t *testing.T) {
 }
 
 func Test_hasNoMetrics(t *testing.T) {
-	if hasNoMetrics(&Service{Components: Component{metrics.Namespace: []int{1 << 17}}}) {
-		t.Error("false positive")
-	}
 	if hasNoMetrics(&Service{Components: Component{"telemetry/newrelic": []int{1 << 17}}}) {
-		t.Error("false positive")
-	}
-	if hasNoMetrics(&Service{Components: Component{"telemetry/ganalytics": []int{1 << 17}}}) {
-		t.Error("false positive")
-	}
-	if hasNoMetrics(&Service{Components: Component{"telemetry/instana": []int{1 << 17}}}) {
 		t.Error("false positive")
 	}
 	// opentelemetry slots: period, sample rate, OTLP metrics, OTLP traces, prometheus
@@ -265,6 +255,21 @@ func Test_hasNoMetrics(t *testing.T) {
 	if !hasNoMetrics(&Service{Components: Component{"telemetry/opentelemetry": []int{}}}) {
 		t.Error("false negative with an empty opentelemetry component")
 	}
+	// removed in v3: the gateway ignores them
+	for _, ns := range []string{"telemetry/metrics", "telemetry/ganalytics", "telemetry/instana"} {
+		if !hasNoMetrics(&Service{Components: Component{ns: []int{1 << 17}}}) {
+			t.Errorf("false negative with the removed %s", ns)
+		}
+	}
+}
+
+func Test_hasRemovedMetrics(t *testing.T) {
+	if !hasRemovedMetrics(&Service{Components: Component{"telemetry/metrics": []int{}}}) {
+		t.Error("false negative")
+	}
+	if hasRemovedMetrics(&Service{Components: Component{"telemetry/opentelemetry": []int{30, 25, 1, 0, 1}}}) {
+		t.Error("false positive")
+	}
 }
 
 func Test_hasTelemetryMissingName(t *testing.T) {
@@ -282,8 +287,11 @@ func Test_hasTelemetryMissingName(t *testing.T) {
 		{"otel without service_name slot", Service{Details: []int{0}, Components: Component{"telemetry/opentelemetry": otelOld}}, true},
 		{"otel with service_name", Service{Details: []int{0}, Components: Component{"telemetry/opentelemetry": otelNamed}}, false},
 		{"otel with root name", Service{Details: []int{named}, Components: Component{"telemetry/opentelemetry": otelUnnamed}}, false},
-		{"metrics without name", Service{Details: []int{0}, Components: Component{metrics.Namespace: []int{}}}, true},
-		{"metrics with root name", Service{Details: []int{named}, Components: Component{metrics.Namespace: []int{}}}, false},
+		{"newrelic without name", Service{Details: []int{0}, Components: Component{"telemetry/newrelic": []int{}}}, true},
+		{"newrelic with root name", Service{Details: []int{named}, Components: Component{"telemetry/newrelic": []int{}}}, false},
+		{"removed metrics without name", Service{Details: []int{0}, Components: Component{"telemetry/metrics": []int{}}}, false},
+		{"removed ganalytics without name", Service{Details: []int{0}, Components: Component{"telemetry/ganalytics": []int{}}}, false},
+		{"removed instana without name", Service{Details: []int{0}, Components: Component{"telemetry/instana": []int{}}}, false},
 		{"otel with service_name and newrelic", Service{Details: []int{0}, Components: Component{"telemetry/opentelemetry": otelNamed, "telemetry/newrelic": []int{}}}, true},
 		{"otel with service_name, newrelic and root name", Service{Details: []int{named}, Components: Component{"telemetry/opentelemetry": otelNamed, "telemetry/newrelic": []int{}}}, false},
 	} {
@@ -294,36 +302,34 @@ func Test_hasTelemetryMissingName(t *testing.T) {
 }
 
 func Test_hasSeveralTelemetryComponents(t *testing.T) {
-	if hasSeveralTelemetryComponents(&Service{Components: Component{metrics.Namespace: []int{1 << 17}}}) {
-		t.Error("false positive")
+	otelMetrics := []int{30, 25, 1, 0, 0}
+	for _, tc := range []struct {
+		name string
+		c    Component
+		want bool
+	}{
+		{"no telemetry", Component{}, false},
+		{"newrelic", Component{"telemetry/newrelic": []int{1 << 17}}, false},
+		{"otel metrics", Component{"telemetry/opentelemetry": otelMetrics}, false},
+		{"newrelic and otel metrics", Component{"telemetry/newrelic": []int{1 << 17}, "telemetry/opentelemetry": otelMetrics}, true},
+		// removed in v3: the gateway ignores them
+		{"removed metrics and otel metrics", Component{"telemetry/metrics": []int{1 << 17}, "telemetry/opentelemetry": otelMetrics}, false},
+		{"removed ganalytics and otel metrics", Component{"telemetry/ganalytics": []int{1 << 17}, "telemetry/opentelemetry": otelMetrics}, false},
+		{"removed instana and otel metrics", Component{"telemetry/instana": []int{1 << 17}, "telemetry/opentelemetry": otelMetrics}, false},
+	} {
+		if got := hasSeveralTelemetryComponents(&Service{Components: tc.c}); got != tc.want {
+			t.Errorf("%s: have %v, want %v", tc.name, got, tc.want)
+		}
 	}
-	if hasSeveralTelemetryComponents(&Service{Components: Component{"telemetry/newrelic": []int{1 << 17}}}) {
-		t.Error("false positive")
-	}
-	if hasSeveralTelemetryComponents(&Service{Components: Component{"telemetry/ganalytics": []int{1 << 17}}}) {
-		t.Error("false positive")
-	}
-	if hasSeveralTelemetryComponents(&Service{Components: Component{"telemetry/instana": []int{1 << 17}}}) {
-		t.Error("false positive")
-	}
-	if hasSeveralTelemetryComponents(&Service{Components: Component{}}) {
-		t.Error("false positive")
-	}
-
-	// if !hasSeveralTelemetryComponents(&Service{Components: Component{
-	// 	opencensus.Namespace: []int{1 << 17},
-	// 	metrics.Namespace:    []int{1 << 17},
-	// }}) {
-	// 	t.Error("false negative")
-	// }
 }
 
 func Test_hasNoTracing(t *testing.T) {
 	if hasNoTracing(&Service{Components: Component{"telemetry/newrelic": []int{1 << 17}}}) {
 		t.Error("false positive")
 	}
-	if hasNoTracing(&Service{Components: Component{"telemetry/instana": []int{1 << 17}}}) {
-		t.Error("false positive")
+	// removed in v3: the gateway ignores it
+	if !hasNoTracing(&Service{Components: Component{"telemetry/instana": []int{1 << 17}}}) {
+		t.Error("false negative with the removed telemetry/instana")
 	}
 
 	if !hasNoTracing(&Service{Components: Component{}}) {

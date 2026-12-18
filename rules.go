@@ -10,7 +10,6 @@ import (
 	httpsecure "github.com/krakend/krakend-httpsecure/v3"
 	jose "github.com/krakend/krakend-jose/v3"
 	logstash "github.com/krakend/krakend-logstash/v3"
-	metrics "github.com/krakend/krakend-metrics/v3"
 	ratelimitProxy "github.com/krakend/krakend-ratelimit/v4/proxy"
 	ratelimit "github.com/krakend/krakend-ratelimit/v4/router"
 	"github.com/luraproject/lura/v3/proxy"
@@ -49,12 +48,8 @@ func hasTelemetryMissingName(s *Service) bool {
 		return true
 	}
 	// not hasNoMetrics: it also counts otel, which has its own service_name
-	for _, k := range []string{metrics.Namespace, "telemetry/newrelic", "telemetry/ganalytics", "telemetry/instana"} {
-		if _, ok := s.Components[k]; ok {
-			return true
-		}
-	}
-	return false
+	_, ok := s.Components["telemetry/newrelic"]
+	return ok
 }
 
 func hasDeprecatedServerPlugin(pluginName string) func(s *Service) bool {
@@ -285,15 +280,8 @@ func hasTimeoutBiggerThan(d int) func(*Service) bool {
 }
 
 func hasNoMetrics(s *Service) bool {
-	for _, k := range []string{
-		metrics.Namespace,
-		"telemetry/newrelic",
-		"telemetry/ganalytics",
-		"telemetry/instana",
-	} {
-		if _, ok := s.Components[k]; ok {
-			return false
-		}
+	if _, ok := s.Components["telemetry/newrelic"]; ok {
+		return false
 	}
 
 	otel, ok := s.Components["telemetry/opentelemetry"]
@@ -303,15 +291,8 @@ func hasNoMetrics(s *Service) bool {
 
 func hasSeveralTelemetryComponents(s *Service) bool {
 	tot := 0
-	for _, k := range []string{
-		metrics.Namespace,
-		"telemetry/newrelic",
-		"telemetry/ganalytics",
-		"telemetry/instana",
-	} {
-		if _, ok := s.Components[k]; ok {
-			tot++
-		}
+	if _, ok := s.Components["telemetry/newrelic"]; ok {
+		tot++
 	}
 
 	otel, okOTEL := s.Components["telemetry/opentelemetry"]
@@ -323,10 +304,7 @@ func hasSeveralTelemetryComponents(s *Service) bool {
 }
 
 func hasNoTracing(s *Service) bool {
-	// this replaces old check for opencensus
-	ok1 := false
-	_, ok2 := s.Components["telemetry/newrelic"]
-	_, ok3 := s.Components["telemetry/instana"]
+	_, ok := s.Components["telemetry/newrelic"]
 
 	otel, okOTEL := s.Components["telemetry/opentelemetry"]
 	if okOTEL {
@@ -335,7 +313,7 @@ func hasNoTracing(s *Service) bool {
 			okOTEL = false
 		}
 	}
-	return !ok1 && !ok2 && !ok3 && !okOTEL
+	return !ok && !okOTEL
 }
 
 func hasDeprecatedInstana(s *Service) bool {
@@ -345,6 +323,11 @@ func hasDeprecatedInstana(s *Service) bool {
 
 func hasDeprecatedGanalytics(s *Service) bool {
 	_, ok := s.Components["telemetry/ganalytics"]
+	return ok
+}
+
+func hasRemovedMetrics(s *Service) bool {
+	_, ok := s.Components["telemetry/metrics"]
 	return ok
 }
 

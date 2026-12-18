@@ -192,3 +192,116 @@ func generateCfg() *config.ServiceConfig {
 
 	return cfg
 }
+
+func TestComponentAlias_unique(t *testing.T) {
+	seen := map[string]string{}
+	for ns, alias := range componentAlias {
+		if prev, ok := seen[alias]; ok {
+			t.Errorf("alias %q used by %q and %q", alias, prev, ns)
+		}
+		seen[alias] = ns
+		if _, ok := componentAlias[alias]; ok {
+			t.Errorf("alias %q of %q is also an aliased namespace", alias, ns)
+		}
+	}
+}
+
+// v31Namespaces lists the service, endpoint, backend and workflow extra_config
+// namespaces of the v3.1 schema, and the ones of the async agents.
+var v31Namespaces = []string{
+	"ai/classifiers", "ai/governance", "ai/llm", "ai/mcp", "ai/prompt-guard",
+	"ai/providers", "ai/router", "ai/semantic-cache",
+	"async/amqp", "async/kafka", "async/mem",
+	"auth/api-keys", "auth/aws-sigv4", "auth/basic", "auth/client-credentials",
+	"auth/gcp", "auth/ntlm", "auth/revoker", "auth/signer", "auth/validator",
+	"backend/amqp/consumer", "backend/amqp/producer", "backend/conditional",
+	"backend/graphql", "backend/grpc", "backend/http", "backend/http/client",
+	"backend/lambda", "backend/pubsub/publisher",
+	"backend/pubsub/publisher/kafka", "backend/pubsub/subscriber",
+	"backend/pubsub/subscriber/kafka", "backend/soap",
+	"backend/static-filesystem",
+	"documentation/openapi", "documentation/postman",
+	"governance/event-recorders", "governance/processors", "governance/quota",
+	"grpc",
+	"modifier/body-generator", "modifier/jmespath", "modifier/lua-backend",
+	"modifier/lua-endpoint", "modifier/lua-proxy", "modifier/martian",
+	"modifier/request-body-extractor", "modifier/request-body-extractor/early",
+	"modifier/request-body-generator", "modifier/response-body",
+	"modifier/response-body-generator", "modifier/response-headers",
+	"plugin", "plugin/http-client", "plugin/http-server", "plugin/middleware",
+	"plugin/req-resp-modifier",
+	"proxy",
+	"qos/circuit-breaker", "qos/circuit-breaker/http", "qos/http-cache",
+	"qos/ratelimit/proxy", "qos/ratelimit/router", "qos/ratelimit/router/redis",
+	"qos/ratelimit/service", "qos/ratelimit/service/redis",
+	"qos/ratelimit/tiered",
+	"redis",
+	"router",
+	"security/bot-detector", "security/cors", "security/http",
+	"security/policies",
+	"server/static-filesystem", "server/virtualhost",
+	"telemetry/gelf", "telemetry/logging", "telemetry/logstash",
+	"telemetry/moesif", "telemetry/newrelic", "telemetry/opentelemetry",
+	"telemetry/opentelemetry-security",
+	"validation/cel", "validation/json-schema", "validation/response-json-schema",
+	"websocket",
+	"workflow",
+}
+
+func TestComponentAlias_v31Namespaces(t *testing.T) {
+	for _, ns := range v31Namespaces {
+		if _, ok := componentAlias[ns]; !ok {
+			t.Errorf("namespace %q has no alias", ns)
+		}
+	}
+}
+
+func TestMarshal_v31Aliases(t *testing.T) {
+	in := Service{
+		Details: []int{0},
+		Components: Component{
+			"governance/event-recorders": []int{},
+			"qos/ratelimit/tiered":       []int{1, 2},
+			"security/cors":              []int{3},
+			PluginServiceNamespace:       []int{},
+			"component-without-alias":    []int{4},
+		},
+		Endpoints: []Endpoint{{
+			Details:    []int{0},
+			Components: Component{"validation/cel": []int{}, "ai/router": []int{5}},
+			Backends: []Backend{{
+				Details:    []int{0},
+				Components: Component{"backend/soap": []int{}, "qos/circuit-breaker": []int{6}},
+			}},
+		}},
+		Agents: []Agent{{
+			Details:    []int{0},
+			Components: Component{"async/kafka": []int{7}, "async/mem": []int{}},
+			Backends: []Backend{{
+				Details:    []int{0},
+				Components: Component{"backend/pubsub/publisher/kafka": []int{}},
+			}},
+		}},
+	}
+
+	aliased := applyAlias(in.Clone())
+	for _, c := range allComponents(aliased) {
+		for k := range c {
+			if _, ok := componentAlias[k]; ok {
+				t.Errorf("namespace %q was not replaced by its alias", k)
+			}
+		}
+	}
+
+	b, err := Marshal(&in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out Service
+	if err := Unmarshal(b, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(in, out) {
+		t.Errorf("round trip differs:\nhave %+v\nwant %+v", out, in)
+	}
+}
