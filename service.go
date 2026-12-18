@@ -308,8 +308,66 @@ const (
 )
 
 const (
-	PluginServiceNamespace  = "plugin"
-	PluginHandlerNamespace  = "plugin/http-server"
-	PluginClientNamespace   = "plugin/http-client"
-	PluginModifierNamespace = "plugin/req-resp-modifier"
+	PluginServiceNamespace    = "plugin"
+	PluginHandlerNamespace    = "plugin/http-server"
+	PluginClientNamespace     = "plugin/http-client"
+	PluginModifierNamespace   = "plugin/req-resp-modifier"
+	PluginMiddlewareNamespace = "plugin/middleware"
+)
+
+// Bits of the on_load_error and on_load_default_error values of the plugin
+// components.
+const (
+	PluginOnLoadErrorExit = iota
+	PluginOnLoadErrorReject
+	PluginOnLoadErrorPassthrough
+)
+
+// PluginServiceSlotOnLoadDefaultError is the slot of the plugin component with
+// the PluginOnLoadError* bit of on_load_default_error, 0 when unset.
+const PluginServiceSlotOnLoadDefaultError = 0
+
+// Slots of the components holding a plugins list: plugin/http-server,
+// plugin/req-resp-modifier and plugin/middleware.
+const (
+	PluginSlotNames       = 0 // bitset of the plugin names, see PluginCustom
+	PluginSlotCount       = 1 // number of plugins
+	PluginSlotCustom      = 2 // number of plugins that are not built-ins
+	PluginSlotOnLoadError = 3 // PluginOnLoadError* bitset of their on_load_error
+)
+
+// PluginCustom is the bit of PluginSlotNames set by a plugin that is not a
+// built-in. plugin/middleware has no built-ins, so it is the only bit there.
+const PluginCustom = 0
+
+// Bits of PluginSlotNames of plugin/http-server for its built-in plugins. Bits
+// 1, 2, 4 and 6 were static-filesystem, basic-auth, redis-ratelimit and
+// virtualhost, which KrakenD 3.0 removed: do not reuse them.
+const (
+	PluginServerGeoIP         = 3
+	PluginServerURLRewrite    = 5
+	PluginServerWildcard      = 7
+	PluginServerIPFilter      = 8
+	PluginServerJWKAggregator = 9
+)
+
+// PluginModifierIPFilter is the bit of PluginSlotNames of
+// plugin/req-resp-modifier set by its built-in ip-filter. Bits 1 and 2 were
+// response-schema-validator and content-replacer, which KrakenD 3.0 removed:
+// do not reuse them.
+const PluginModifierIPFilter = 3
+
+// Slots of plugin/http-client, which holds a single plugin. Slot 0 is always
+// 0: older payloads carry there the id of a v2 built-in (1 no-redirect, 2
+// http-logger, 3 static-filesystem, 4 http-proxy), so it is not reused.
+const (
+	PluginClientSlotOnLoadError = 1 // PluginOnLoadError* bit of its on_load_error
+	PluginClientSlotNames       = 2 // PluginCustom or the PluginClient* bit of a built-in
+)
+
+// Bits of PluginClientSlotNames for the built-in plugins of plugin/http-client.
+// Bits 1, 3 and 4 stay unused, so that no bit has the number of a v2 id.
+const (
+	PluginClientHTTPLogger = 2
+	PluginClientWildcard   = 5
 )

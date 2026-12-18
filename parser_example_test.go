@@ -100,6 +100,8 @@ func ExampleParse() {
 	//               0
 	//             ],
 	//             "plugin/http-client": [
+	//               0,
+	//               0,
 	//               1
 	//             ]
 	//           }
@@ -421,7 +423,10 @@ func ExampleParse() {
 	//       15
 	//     ],
 	//     "plugin/http-server": [
-	//       4
+	//       128,
+	//       1,
+	//       0,
+	//       0
 	//     ],
 	//     "qos/ratelimit/service": [],
 	//     "router": [
@@ -512,11 +517,10 @@ func parseV3Fixture(path string) (config.ServiceConfig, error) {
 	return cfg, nil
 }
 
-// ExampleParse_v3 records what Parse makes of tests/v3-base.json today. Some
-// values are known to be wrong: plugin/http-server and
-// plugin/req-resp-modifier are missing because their v3 plugins list is not
-// read, and sequential_start is missing because lura's JSON parser does not
-// read it.
+// ExampleParse_v3 records what Parse makes of tests/v3-base.json today. One
+// value is known to be wrong: sequential_start is missing because lura's JSON
+// parser does not read it. The basic-auth and static-filesystem plugins are
+// counted as custom ones, as KrakenD 3.0 removed those built-ins.
 func ExampleParse_v3() {
 	cfg, err := parseV3Fixture("./tests/v3-base.json")
 	if err != nil {
@@ -599,7 +603,9 @@ func ExampleParse_v3() {
 	//           ],
 	//           "c": {
 	//             "plugin/http-client": [
-	//               2
+	//               0,
+	//               0,
+	//               4
 	//             ],
 	//             "qos/http-cache": [
 	//               6
@@ -618,6 +624,12 @@ func ExampleParse_v3() {
 	//           0,
 	//           1,
 	//           0,
+	//           0
+	//         ],
+	//         "plugin/req-resp-modifier": [
+	//           1,
+	//           1,
+	//           1,
 	//           0
 	//         ],
 	//         "proxy": [
@@ -744,7 +756,15 @@ func ExampleParse_v3() {
 	//     "modifier/response-headers": [
 	//       3
 	//     ],
-	//     "plugin": [],
+	//     "plugin": [
+	//       0
+	//     ],
+	//     "plugin/http-server": [
+	//       1,
+	//       2,
+	//       2,
+	//       0
+	//     ],
 	//     "router": [
 	//       204829
 	//     ],
@@ -1088,6 +1108,109 @@ func ExampleParse_v3Workflows() {
 	//       0,
 	//       1,
 	//       2
+	//     ]
+	//   }
+	// }
+}
+
+// ExampleParse_v3Plugins records what Parse makes of tests/v3-plugins.json,
+// which sets every plugin namespace. The basic-auth, content-replacer and
+// no-redirect plugins are counted as custom ones, as KrakenD 3.0 removed those
+// built-ins.
+func ExampleParse_v3Plugins() {
+	cfg, err := parseV3Fixture("./tests/v3-plugins.json")
+	if err != nil {
+		fmt.Println(err.Error())
+		return
+	}
+
+	result := Parse(&cfg)
+	r, _ := json.MarshalIndent(result, "", "  ")
+	fmt.Println(string(r))
+
+	// output:
+	// {
+	//   "d": [
+	//     8193,
+	//     0,
+	//     0,
+	//     0,
+	//     0
+	//   ],
+	//   "a": null,
+	//   "e": [
+	//     {
+	//       "d": [
+	//         2,
+	//         0,
+	//         0,
+	//         2000,
+	//         0,
+	//         0
+	//       ],
+	//       "b": [
+	//         {
+	//           "d": [
+	//             64
+	//           ],
+	//           "c": {
+	//             "plugin/http-client": [
+	//               0,
+	//               2,
+	//               1
+	//             ],
+	//             "plugin/middleware": [
+	//               1,
+	//               1,
+	//               1,
+	//               0
+	//             ],
+	//             "plugin/req-resp-modifier": [
+	//               1,
+	//               1,
+	//               1,
+	//               0
+	//             ]
+	//           }
+	//         },
+	//         {
+	//           "d": [
+	//             64
+	//           ],
+	//           "c": {
+	//             "plugin/http-client": [
+	//               0,
+	//               0,
+	//               1
+	//             ]
+	//           }
+	//         }
+	//       ],
+	//       "c": {
+	//         "plugin/middleware": [
+	//           1,
+	//           2,
+	//           2,
+	//           1
+	//         ],
+	//         "plugin/req-resp-modifier": [
+	//           9,
+	//           2,
+	//           1,
+	//           4
+	//         ]
+	//       }
+	//     }
+	//   ],
+	//   "c": {
+	//     "plugin": [
+	//       2
+	//     ],
+	//     "plugin/http-server": [
+	//       937,
+	//       8,
+	//       3,
+	//       7
 	//     ]
 	//   }
 	// }

@@ -9,7 +9,7 @@ import (
 func TestAudit_all(t *testing.T) {
 	tc := testCase{
 		expectedRecommendations: []string{
-			"1.1.1",
+			// "1.1.1", -- the plugins have no basic auth and there is no auth/basic
 			"1.1.2",
 			"2.1.3",
 			"2.1.7",
@@ -40,6 +40,7 @@ func TestAudit_all(t *testing.T) {
 			"5.1.6",
 			"5.1.7",
 			// "5.2.2", -- we added multiple backends to the test to check for multiple unsafe methods
+			"7.1.1", // deprecated wildcard plugin
 			"7.3.1", // deprecated TLS private_key and public_key
 		},
 		levels: []string{SeverityCritical, SeverityHigh, SeverityMedium, SeverityLow},
@@ -79,6 +80,7 @@ func TestAudit_exclude(t *testing.T) {
 			"5.1.6",
 			"5.1.7",
 			// "5.2.2", -- we added multiple backends to the test to check for multiple unsafe methods
+			"7.1.1", // deprecated wildcard plugin
 			"7.3.1", // deprecated TLS private_key and public_key
 		},
 		exclude: []string{"1.1.1", "1.1.2", "7.2.4"},
@@ -213,5 +215,29 @@ func TestAudit_v3Workflows(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestAudit_v3Plugins checks the rules that read the plugins of
+// tests/v3-plugins.json: its wildcard plugin raises 7.1.1, while basic-auth
+// and redis-ratelimit, custom plugins since KrakenD 3.0, neither raise 1.1.1
+// nor count as a rate limit for 3.1.2.
+func TestAudit_v3Plugins(t *testing.T) {
+	cfg, err := parseV3Fixture("./tests/v3-plugins.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := Audit(&cfg, nil, []string{SeverityCritical, SeverityHigh, SeverityMedium, SeverityLow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raised := map[string]bool{}
+	for _, r := range result.Recommendations {
+		raised[r.Rule] = true
+	}
+	for id, want := range map[string]bool{"1.1.1": false, "3.1.2": true, "7.1.1": true} {
+		if raised[id] != want {
+			t.Errorf("rule %s raised: %v, want: %v", id, raised[id], want)
+		}
 	}
 }
