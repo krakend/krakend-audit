@@ -190,9 +190,9 @@ func parseEndpoints(es []*config.EndpointConfig) []Endpoint {
 // "ai/". The prefix, not a list of namespaces, makes new AI components count
 // without a change here.
 //
-// This copies the rule the gateway applies when an AI-only license checks the
-// endpoints at startup (story 2000). They share no code, so change both
-// together, or the telemetry and the gateway logs will disagree.
+// This is the rule the gateway applies when an AI-only license checks the
+// endpoints at startup: change both together, or the telemetry and the
+// gateway logs will disagree.
 func aiEndpointFlags(e *config.EndpointConfig) int {
 	flags := 0
 	if hasAINamespace(e.ExtraConfig) {
@@ -225,7 +225,7 @@ func hasAINamespace(extra map[string]interface{}) bool {
 // extra_config received, or of a workflow nested under it, has an ai/*
 // namespace. Lura doesn't parse workflows, so it walks the raw maps and skips
 // any value that doesn't have the expected type. The extra_config of the
-// workflow itself is not checked: it has no ai/* namespaces.
+// workflow itself is not checked, like in the gateway rule.
 func workflowHasAI(extra map[string]interface{}) bool {
 	workflow, ok := extra["workflow"].(map[string]interface{})
 	if !ok {

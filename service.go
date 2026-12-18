@@ -167,7 +167,9 @@ const (
 // EndpointSlotFlags is the slot of Endpoint.Details holding the EndpointFlag*
 // bitset. Slots 0 to 5 are the output encoding, the number of
 // input_query_strings and input_headers, the timeout in milliseconds, the
-// BitEndpoint* wildcards and the number of unsafe backend methods.
+// BitEndpoint* wildcards and the number of unsafe backend methods. Payloads
+// of v2.0.1 and older have no slot 6: read a missing slot as unknown, not as
+// a normal endpoint.
 const EndpointSlotFlags = 6
 
 // Bits of the EndpointSlotFlags slot. EndpointFlagAI is set when any of the
