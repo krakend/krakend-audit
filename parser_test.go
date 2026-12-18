@@ -253,8 +253,9 @@ func Test_aiEndpointFlags(t *testing.T) {
 			backends: []config.ExtraConfig{{"workflow": workflow(map[string]interface{}{"qos/http-cache": ai})}},
 		},
 		{
-			name:  "similar names",
-			extra: config.ExtraConfig{"AI/llm": ai, "ai": ai, "aix/llm": ai, "x-ai/llm": ai, "openai/llm": ai, " ai/llm": ai},
+			name: "similar names",
+			// the leading space in " ai/llm" is deliberate: it must not match
+			extra: config.ExtraConfig{"AI/llm": ai, "ai": ai, "aix/llm": ai, "x-ai/llm": ai, "openai/llm": ai, " ai/llm": ai}, // skipcq: GO-W4003
 		},
 		{
 			name: "ai in the workflow's own extra_config or fields",
