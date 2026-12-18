@@ -1,0 +1,155 @@
+{
+  "$schema": "https://www.krakend.io/schema/v3.1/krakend.json",
+  "version": 4,
+  "port": 8080,
+  "endpoints": [
+    {
+      "endpoint": "/ai/on-endpoint",
+      "method": "POST",
+      "backend": [
+        {
+          "host": ["http://localhost:8000"],
+          "url_pattern": "/chat"
+        }
+      ],
+      "extra_config": {
+        "ai/prompt-guard": {
+          "guards": ["!medium"]
+        }
+      }
+    },
+    {
+      "endpoint": "/ai/governance-only",
+      "method": "POST",
+      "backend": [
+        {
+          "host": ["http://localhost:8000"],
+          "url_pattern": "/chat"
+        }
+      ],
+      "extra_config": {
+        "ai/governance": {
+          "event_recorder": "kafka-events"
+        }
+      }
+    },
+    {
+      "endpoint": "/ai/on-backend",
+      "method": "POST",
+      "backend": [
+        {
+          "host": ["http://localhost:8000"],
+          "url_pattern": "/users"
+        },
+        {
+          "host": ["http://localhost:8000"],
+          "url_pattern": "/chat",
+          "extra_config": {
+            "ai/llm": {
+              "provider": "fast-chat"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "endpoint": "/ai/in-nested-workflow",
+      "method": "POST",
+      "backend": [
+        {
+          "host": ["http://localhost:8000"],
+          "url_pattern": "/__workflow/level1",
+          "extra_config": {
+            "workflow": {
+              "endpoint": "/level1",
+              "backend": [
+                {
+                  "host": ["http://localhost:8000"],
+                  "url_pattern": "/__workflow/level2",
+                  "extra_config": {
+                    "workflow": {
+                      "endpoint": "/level2",
+                      "backend": [
+                        {
+                          "host": ["http://localhost:8000"],
+                          "url_pattern": "/chat",
+                          "extra_config": {
+                            "ai/llm": {
+                              "provider": "fast-chat"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "endpoint": "/ai/everywhere",
+      "method": "POST",
+      "backend": [
+        {
+          "host": ["http://localhost:8000"],
+          "url_pattern": "/chat",
+          "extra_config": {
+            "ai/semantic-cache": {},
+            "workflow": {
+              "endpoint": "/everywhere",
+              "backend": [
+                {
+                  "host": ["http://localhost:8000"],
+                  "url_pattern": "/route",
+                  "extra_config": {
+                    "ai/router": {
+                      "routes": [
+                        {
+                          "provider": "fast-chat"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "extra_config": {
+        "ai/semantic-cache": {}
+      }
+    },
+    {
+      "endpoint": "/normal",
+      "backend": [
+        {
+          "host": ["http://localhost:8000"],
+          "url_pattern": "/__workflow/plain",
+          "extra_config": {
+            "workflow": {
+              "endpoint": "/plain",
+              "backend": [
+                {
+                  "host": ["http://localhost:8000"],
+                  "url_pattern": "/users",
+                  "extra_config": {
+                    "qos/http-cache": {}
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "extra_config": {
+        "qos/ratelimit/router": {
+          "max_rate": 10
+        }
+      }
+    }
+  ]
+}

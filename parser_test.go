@@ -71,8 +71,8 @@ func TestParse(t *testing.T) {
 		t.Errorf("unexpected router component. have: %v, want: [%d]", r, 1<<(RouterHideVersionHeader+1)-1)
 	}
 
-	if len(result.Endpoints[0].Details) != 6 {
-		t.Errorf("unexpected number of endpoint details. have: %d, want: 5", len(result.Endpoints[0].Details))
+	if len(result.Endpoints[0].Details) != 7 {
+		t.Errorf("unexpected number of endpoint details. have: %d, want: 7", len(result.Endpoints[0].Details))
 		return
 	}
 
@@ -271,6 +271,138 @@ func Test_countMCPToolWorkflows(t *testing.T) {
 	workflows, backends := countMCPToolWorkflows(tools)
 	if workflows != 2 || backends != 4 {
 		t.Errorf("have %d workflows and %d backends, want 2 and 4", workflows, backends)
+	}
+}
+
+func Test_aiEndpointFlags(t *testing.T) {
+	ai := map[string]interface{}{}
+	workflow := func(backendExtras ...map[string]interface{}) map[string]interface{} {
+		backends := make([]interface{}, len(backendExtras))
+		for i, extra := range backendExtras {
+			backends[i] = map[string]interface{}{"url_pattern": "/foo", "extra_config": extra}
+		}
+		return map[string]interface{}{"endpoint": "/wf", "backend": backends}
+	}
+	onEndpoint := addBit(addBit(0, EndpointFlagAI), EndpointFlagAIOnEndpoint)
+	onBackend := addBit(addBit(0, EndpointFlagAI), EndpointFlagAIOnBackend)
+	inWorkflow := addBit(addBit(0, EndpointFlagAI), EndpointFlagAIInWorkflow)
+
+	for _, tc := range []struct {
+		name     string
+		extra    config.ExtraConfig
+		backends []config.ExtraConfig
+		want     int
+	}{
+		{name: "no extra_config", backends: []config.ExtraConfig{nil}},
+		{name: "no backends", extra: config.ExtraConfig{"qos/ratelimit/router": ai}},
+		{
+			name:     "no ai namespace",
+			extra:    config.ExtraConfig{"qos/ratelimit/router": ai, "auth/validator": ai},
+			backends: []config.ExtraConfig{{"qos/http-cache": ai, "backend/http/client": ai}},
+		},
+		{name: "on the endpoint", extra: config.ExtraConfig{"ai/mcp": ai}, want: onEndpoint},
+		{name: "unknown ai namespace", extra: config.ExtraConfig{"ai/future-thing": ai}, want: onEndpoint},
+		{name: "empty ai name", extra: config.ExtraConfig{"ai/": ai}, want: onEndpoint},
+		{name: "ai value that is not an object", extra: config.ExtraConfig{"ai/governance": true}, want: onEndpoint},
+		{
+			name:     "on the second backend",
+			backends: []config.ExtraConfig{{"qos/http-cache": ai}, {"ai/llm": ai}},
+			want:     onBackend,
+		},
+		{
+			name:     "in a workflow",
+			backends: []config.ExtraConfig{{"workflow": workflow(map[string]interface{}{"ai/llm": ai})}},
+			want:     inWorkflow,
+		},
+		{
+			name: "in a workflow two levels deep",
+			backends: []config.ExtraConfig{{"workflow": workflow(map[string]interface{}{
+				"workflow": workflow(map[string]interface{}{"qos/http-cache": ai}, map[string]interface{}{"ai/router": ai}),
+			})}},
+			want: inWorkflow,
+		},
+		{
+			name:     "everywhere",
+			extra:    config.ExtraConfig{"ai/semantic-cache": ai},
+			backends: []config.ExtraConfig{{"ai/prompt-guard": ai, "workflow": workflow(map[string]interface{}{"ai/llm": ai})}},
+			want:     onEndpoint | onBackend | inWorkflow,
+		},
+		{
+			name:     "workflow without ai",
+			backends: []config.ExtraConfig{{"workflow": workflow(map[string]interface{}{"qos/http-cache": ai})}},
+		},
+		{
+			name: "similar names",
+			// the leading space in " ai/llm" is deliberate: it must not match
+			extra: config.ExtraConfig{"AI/llm": ai, "ai": ai, "aix/llm": ai, "x-ai/llm": ai, "openai/llm": ai, " ai/llm": ai}, // skipcq: GO-W4003
+		},
+		{
+			name: "ai in the workflow's own extra_config or fields",
+			backends: []config.ExtraConfig{{"workflow": map[string]interface{}{
+				"endpoint":     "/wf",
+				"ai/llm":       ai,
+				"extra_config": map[string]interface{}{"ai/llm": ai},
+				"backend":      []interface{}{map[string]interface{}{"ai/llm": ai}},
+			}}},
+		},
+		{name: "workflow is not an object", backends: []config.ExtraConfig{{"workflow": "ai/llm"}}},
+		{
+			name:     "workflow backend is not a list",
+			backends: []config.ExtraConfig{{"workflow": map[string]interface{}{"backend": map[string]interface{}{"extra_config": map[string]interface{}{"ai/llm": ai}}}}},
+		},
+		{
+			name: "malformed workflow backends are skipped",
+			backends: []config.ExtraConfig{{"workflow": map[string]interface{}{"backend": []interface{}{
+				"ai/llm",
+				nil,
+				map[string]interface{}{"extra_config": []interface{}{"ai/llm"}},
+				map[string]interface{}{"extra_config": map[string]interface{}{"ai/llm": ai}},
+			}}}},
+			want: inWorkflow,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := &config.EndpointConfig{Endpoint: "/foo", ExtraConfig: tc.extra}
+			for _, extra := range tc.backends {
+				e.Backend = append(e.Backend, &config.Backend{URLPattern: "/foo", ExtraConfig: extra})
+			}
+			if got := aiEndpointFlags(e); got != tc.want {
+				t.Errorf("have %b, want %b", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestParse_v3AIClassification(t *testing.T) {
+	cfg, err := parseV3Fixture("./tests/v3-ai-classification.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	onEndpoint := addBit(addBit(0, EndpointFlagAI), EndpointFlagAIOnEndpoint)
+	onBackend := addBit(addBit(0, EndpointFlagAI), EndpointFlagAIOnBackend)
+	inWorkflow := addBit(addBit(0, EndpointFlagAI), EndpointFlagAIInWorkflow)
+	want := map[string]int{
+		"/ai/on-endpoint":        onEndpoint,
+		"/ai/governance-only":    onEndpoint,
+		"/ai/on-backend":         onBackend,
+		"/ai/in-nested-workflow": inWorkflow,
+		"/ai/everywhere":         onEndpoint | onBackend | inWorkflow,
+		"/normal":                0,
+	}
+
+	s := Parse(&cfg)
+	if len(s.Endpoints) != len(want) {
+		t.Fatalf("have %d endpoints, want %d", len(s.Endpoints), len(want))
+	}
+	for i, e := range cfg.Endpoints {
+		w, ok := want[e.Endpoint]
+		if !ok {
+			t.Errorf("unexpected endpoint %s", e.Endpoint)
+			continue
+		}
+		if got := s.Endpoints[i].Details[EndpointSlotFlags]; got != w {
+			t.Errorf("%s: have flags %b, want %b", e.Endpoint, got, w)
+		}
 	}
 }
 
