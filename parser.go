@@ -258,17 +258,7 @@ func parseWorkflow(cfg map[string]interface{}, depth int) *Endpoint {
 	}
 
 	extra, _ := cfg["extra_config"].(map[string]interface{})
-	d := make([]int, 3)
-	// unlike the endpoint proxy, the workflow one is sequential by default
-	sequential := true
-	if p, ok := extra["proxy"].(map[string]interface{}); ok {
-		if v, ok := p["sequential"].(bool); ok {
-			sequential = v
-		}
-	}
-	if sequential {
-		d[WorkflowSlotFlags] = addBit(d[WorkflowSlotFlags], WorkflowSequential)
-	}
+	d := make([]int, 2)
 	d[WorkflowSlotBackends] = len(bs)
 	d[WorkflowSlotDepth] = depth
 

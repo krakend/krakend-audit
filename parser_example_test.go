@@ -1022,7 +1022,6 @@ func ExampleParse_v3Workflows() {
 	//           },
 	//           "w": {
 	//             "d": [
-	//               1,
 	//               2,
 	//               1
 	//             ],
@@ -1042,7 +1041,6 @@ func ExampleParse_v3Workflows() {
 	//                 },
 	//                 "w": {
 	//                   "d": [
-	//                     0,
 	//                     1,
 	//                     2
 	//                   ],

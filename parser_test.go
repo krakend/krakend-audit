@@ -7,6 +7,7 @@ import (
 
 	"github.com/luraproject/lura/v3/config"
 	"github.com/luraproject/lura/v3/encoding"
+	"github.com/luraproject/lura/v3/proxy"
 	router "github.com/luraproject/lura/v3/router/gin"
 )
 
@@ -207,14 +208,17 @@ func Test_parseWorkflow(t *testing.T) {
 				"extra_config": {"workflow": {"endpoint": "/nested"}}
 			}
 		],
-		"extra_config": {"proxy": {"sequential": "not a bool"}}
+		"extra_config": {"proxy": {"sequential": true}}
 	}`), &cfg); err != nil {
 		t.Fatal(err)
 	}
 
 	w := parseWorkflow(cfg, 3)
-	if want := []int{1 << WorkflowSequential, 1, 3}; !reflect.DeepEqual(w.Details, want) {
+	if want := []int{1, 3}; !reflect.DeepEqual(w.Details, want) {
 		t.Errorf("workflow details: have %v, want %v", w.Details, want)
+	}
+	if p := w.Components[proxy.Namespace]; len(p) == 0 || !hasBit(p[0], ProxySequential) {
+		t.Errorf("workflow proxy component: have %v, want the sequential bit", p)
 	}
 	if len(w.Backends) != 1 {
 		t.Fatalf("have %d backends, want 1", len(w.Backends))
@@ -227,7 +231,7 @@ func Test_parseWorkflow(t *testing.T) {
 	if nested == nil {
 		t.Fatal("nested workflow not parsed")
 	}
-	if want := []int{1 << WorkflowSequential, 0, 4}; !reflect.DeepEqual(nested.Details, want) {
+	if want := []int{0, 4}; !reflect.DeepEqual(nested.Details, want) {
 		t.Errorf("nested workflow details: have %v, want %v", nested.Details, want)
 	}
 }

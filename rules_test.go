@@ -425,36 +425,48 @@ func Test_hasUnlimitedCache(t *testing.T) {
 
 // Test_backendRules checks that the rules inspecting backends find a backend
 // wherever forEachBackend walks: in an endpoint, in an async agent, in a
-// workflow and in a nested workflow, followed by a backend without components.
+// workflow, in a nested workflow and in a workflow of an agent, followed by a
+// backend without components. The rate limit rule skips the agents: they have
+// no clients.
 func Test_backendRules(t *testing.T) {
 	workflow := func(b Backend) *Endpoint {
-		return &Endpoint{Details: []int{1, 1, 1}, Backends: []Backend{b}, Components: Component{}}
+		return &Endpoint{Details: []int{1, 1}, Backends: []Backend{b}, Components: Component{}}
 	}
 	places := func(b Backend) map[string]*Service {
 		return map[string]*Service{
-			"endpoint":        {Endpoints: []Endpoint{{Backends: []Backend{b, {}}}}},
-			"agent":           {Agents: []Agent{{Backends: []Backend{b, {}}}}},
-			"workflow":        {Endpoints: []Endpoint{{Backends: []Backend{{Workflow: workflow(b)}, {}}}}},
-			"nested workflow": {Agents: []Agent{{Backends: []Backend{{}, {Workflow: workflow(Backend{Workflow: workflow(b)})}, {}}}}},
+			"endpoint":          {Endpoints: []Endpoint{{Backends: []Backend{b, {}}}}},
+			"agent":             {Agents: []Agent{{Backends: []Backend{b, {}}}}},
+			"workflow":          {Endpoints: []Endpoint{{Backends: []Backend{{Workflow: workflow(b)}, {}}}}},
+			"nested workflow":   {Endpoints: []Endpoint{{Backends: []Backend{{}, {Workflow: workflow(Backend{Workflow: workflow(b)})}, {}}}}},
+			"workflow of agent": {Agents: []Agent{{Backends: []Backend{{}, {Workflow: workflow(b)}, {}}}}},
 		}
 	}
 
 	for _, tc := range []struct {
-		name      string
-		rule      func(*Service) bool
-		component Component
+		name         string
+		rule         func(*Service) bool
+		component    Component
+		ignoresAgent bool
 	}{
-		{"hasBackendInsecureConnections", hasBackendInsecureConnections, Component{"backend/http/client": []int{1<<BackendComponentHTTPClient | 1<<BackendComponentHTTPClientAllowInsecureConnections}}},
-		{"hasUnlimitedCache", hasUnlimitedCache, Component{httpcache.Namespace: []int{1}}},
-		{"hasNoCB", hasNoCB, Component{cb.Namespace: []int{}}},
-		{"hasNoCB http", hasNoCB, Component{"qos/circuit-breaker/http": []int{}}},
-		{"hasNoRatelimit", hasNoRatelimit, Component{ratelimitProxy.Namespace: []int{}}},
-		{"hasNoRatelimit quota", hasNoRatelimit, Component{"governance/quota": []int{}}},
+		{"hasBackendInsecureConnections", hasBackendInsecureConnections, Component{"backend/http/client": []int{1<<BackendComponentHTTPClient | 1<<BackendComponentHTTPClientAllowInsecureConnections}}, false},
+		{"hasUnlimitedCache", hasUnlimitedCache, Component{httpcache.Namespace: []int{1}}, false},
+		{"hasNoCB", hasNoCB, Component{cb.Namespace: []int{}}, false},
+		{"hasNoCB http", hasNoCB, Component{"qos/circuit-breaker/http": []int{}}, false},
+		{"hasNoRatelimit", hasNoRatelimit, Component{ratelimitProxy.Namespace: []int{}}, true},
+		{"hasNoRatelimit quota", hasNoRatelimit, Component{"governance/quota": []int{}}, true},
 	} {
 		// the rule result for a service without the component
 		without := tc.rule(&Service{Components: Component{}})
 		for place, s := range places(Backend{Components: tc.component}) {
-			if got := tc.rule(s); got == without {
+			inAgent := len(s.Agents) > 0
+			got := tc.rule(s)
+			if tc.ignoresAgent && inAgent {
+				if got != without {
+					t.Errorf("%s: backend in %s counted: got %v", tc.name, place, got)
+				}
+				continue
+			}
+			if got == without {
 				t.Errorf("%s: backend in %s ignored: got %v", tc.name, place, got)
 			}
 		}

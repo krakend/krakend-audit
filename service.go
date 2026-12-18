@@ -145,18 +145,11 @@ const (
 	AiMCPSlotToolWorkflowBackends = 7
 )
 
-// Slots of the Details of a workflow (Backend.Workflow).
+// Slots of the Details of a workflow (Backend.Workflow). Whether it calls its
+// backends sequentially is in its proxy component (ProxySequential).
 const (
-	WorkflowSlotFlags    = 0 // Workflow* bitset
-	WorkflowSlotBackends = 1 // number of backends of the workflow
-	WorkflowSlotDepth    = 2 // 1 for a workflow in a backend of an endpoint or agent, 2 for one nested in it, and so on
-)
-
-// Bits of slot WorkflowSlotFlags of a workflow.
-const (
-	// WorkflowSequential is set when the workflow calls its backends
-	// sequentially: proxy.sequential defaults to true in a workflow.
-	WorkflowSequential = iota
+	WorkflowSlotBackends = 0 // number of backends of the workflow
+	WorkflowSlotDepth    = 1 // 1 for a workflow in a backend of an endpoint or agent, 2 for one nested in it, and so on
 )
 
 // TLSVersions lists the values of min_version. A version is stored as its

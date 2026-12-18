@@ -247,13 +247,14 @@ func hasNoRatelimit(s *Service) bool {
 			return false
 		}
 	}
-	found := false
-	forEachBackend(s, func(b Backend) bool {
-		found = hasAnyComponent(b.Components, ratelimitProxy.Namespace, "governance/quota")
-		return !found
-	})
-	if found {
-		return false
+	// only the backends behind an endpoint count: an async agent has no
+	// clients to limit
+	for _, e := range s.Endpoints {
+		if !walkBackends(e.Backends, func(b Backend) bool {
+			return !hasAnyComponent(b.Components, ratelimitProxy.Namespace, "governance/quota")
+		}) {
+			return false
+		}
 	}
 
 	serverPlugins, ok := s.Components[PluginHandlerNamespace]
