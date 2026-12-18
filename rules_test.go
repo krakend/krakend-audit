@@ -458,17 +458,15 @@ func Test_backendRules(t *testing.T) {
 		// the rule result for a service without the component
 		without := tc.rule(&Service{Components: Component{}})
 		for place, s := range places(Backend{Components: tc.component}) {
-			inAgent := len(s.Agents) > 0
-			got := tc.rule(s)
-			if tc.ignoresAgent && inAgent {
-				if got != without {
-					t.Errorf("%s: backend in %s counted: got %v", tc.name, place, got)
+			want := !without
+			if tc.ignoresAgent && len(s.Agents) > 0 {
+				want = without
+			}
+			t.Run(tc.name+"/"+place, func(t *testing.T) {
+				if got := tc.rule(s); got != want {
+					t.Errorf("got %v, want %v", got, want)
 				}
-				continue
-			}
-			if got == without {
-				t.Errorf("%s: backend in %s ignored: got %v", tc.name, place, got)
-			}
+			})
 		}
 	}
 }

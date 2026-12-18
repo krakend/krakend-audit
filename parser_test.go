@@ -201,12 +201,9 @@ func Test_parseWorkflow(t *testing.T) {
 	var cfg map[string]interface{}
 	if err := json.Unmarshal([]byte(`{
 		"backend": [
-			"not an object",
-			{
-				"group": "g",
-				"allow": "not a list",
-				"extra_config": {"workflow": {"endpoint": "/nested"}}
-			}
+			{"group": "g"},
+			{"extra_config": {"workflow": {"endpoint": "/nested"}}},
+			{"extra_config": {"workflow": {"backend": [{"allow": "not a list"}]}}}
 		],
 		"extra_config": {"proxy": {"sequential": true}}
 	}`), &cfg); err != nil {
@@ -214,25 +211,48 @@ func Test_parseWorkflow(t *testing.T) {
 	}
 
 	w := parseWorkflow(cfg, 3)
-	if want := []int{1, 3}; !reflect.DeepEqual(w.Details, want) {
+	if w == nil {
+		t.Fatal("workflow not parsed")
+	}
+	if want := []int{3, 3}; !reflect.DeepEqual(w.Details, want) {
 		t.Errorf("workflow details: have %v, want %v", w.Details, want)
 	}
 	if p := w.Components[proxy.Namespace]; len(p) == 0 || !hasBit(p[0], ProxySequential) {
 		t.Errorf("workflow proxy component: have %v, want the sequential bit", p)
 	}
-	if len(w.Backends) != 1 {
-		t.Fatalf("have %d backends, want 1", len(w.Backends))
+	if len(w.Backends) != 3 {
+		t.Fatalf("have %d backends, want 3", len(w.Backends))
 	}
-	// the key of a wrong type doesn't stop the others from being decoded
-	if b := w.Backends[0]; !hasBit(b.Details[0], BackendGroup) || hasBit(b.Details[0], BackendAllow) {
-		t.Errorf("backend details: have %b, want the group bit only", b.Details[0])
+	if b := w.Backends[0]; !hasBit(b.Details[0], BackendGroup) {
+		t.Errorf("backend details: have %b, want the group bit", b.Details[0])
 	}
-	nested := w.Backends[0].Workflow
+	nested := w.Backends[1].Workflow
 	if nested == nil {
 		t.Fatal("nested workflow not parsed")
 	}
 	if want := []int{0, 4}; !reflect.DeepEqual(nested.Details, want) {
 		t.Errorf("nested workflow details: have %v, want %v", nested.Details, want)
+	}
+	// the nested workflow that can't be decoded is dropped, its backend stays
+	if broken := w.Backends[2].Workflow; broken != nil {
+		t.Errorf("broken nested workflow parsed: %+v", broken)
+	}
+}
+
+func Test_parseWorkflow_invalid(t *testing.T) {
+	for name, raw := range map[string]string{
+		"backend not an object": `{"backend": [{}, "not an object"]}`,
+		"key of a wrong type":   `{"backend": [{}, {"group": "g", "allow": "not a list"}]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			var cfg map[string]interface{}
+			if err := json.Unmarshal([]byte(raw), &cfg); err != nil {
+				t.Fatal(err)
+			}
+			if w := parseWorkflow(cfg, 1); w != nil {
+				t.Errorf("have %+v, want nil", w)
+			}
+		})
 	}
 }
 
@@ -242,7 +262,8 @@ func Test_countMCPToolWorkflows(t *testing.T) {
 		"not an object",
 		{"name": "without-workflow"},
 		{"name": "flat", "workflow": {"backend": [{}, {}]}},
-		{"name": "nested", "workflow": {"backend": [{"extra_config": {"workflow": {"backend": [{}]}}}]}}
+		{"name": "nested", "workflow": {"backend": [{"extra_config": {"workflow": {"backend": [{}]}}}]}},
+		{"name": "broken", "workflow": {"backend": [{}, {"allow": "not a list"}]}}
 	]`), &tools); err != nil {
 		t.Fatal(err)
 	}

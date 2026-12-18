@@ -240,20 +240,22 @@ func parseBackends(bs []*config.Backend, depth int) []Backend {
 }
 
 // parseWorkflow returns a workflow, the one of a backend or of an MCP tool, at
-// the given nesting depth. Lura leaves it in extra_config, so its backends are
-// decoded from the raw config.
+// the given nesting depth, or nil when a backend of the workflow can't be
+// decoded: the gateway would not run it as written, so it is not audited.
+// Lura leaves it in extra_config, so its backends are decoded from the raw
+// config.
 func parseWorkflow(cfg map[string]interface{}, depth int) *Endpoint {
 	raw, _ := cfg["backend"].([]interface{})
 	bs := make([]*config.Backend, 0, len(raw))
 	for _, r := range raw {
 		m, ok := r.(map[string]interface{})
 		if !ok {
-			continue
+			return nil
 		}
 		b := &config.Backend{}
-		// a key of an unexpected type keeps its zero value and the rest are
-		// still decoded, which is all the audit needs
-		_ = mapstructure.Decode(m, b)
+		if err := mapstructure.Decode(m, b); err != nil {
+			return nil
+		}
 		bs = append(bs, b)
 	}
 
@@ -1028,8 +1030,12 @@ func countMCPToolWorkflows(tools []interface{}) (workflows, backends int) {
 		if !ok {
 			continue
 		}
+		workflow := parseWorkflow(w, 1)
+		if workflow == nil {
+			continue
+		}
 		workflows++
-		walkBackends(parseWorkflow(w, 1).Backends, func(Backend) bool {
+		walkBackends(workflow.Backends, func(Backend) bool {
 			backends++
 			return true
 		})
