@@ -164,6 +164,23 @@ const (
 	ServiceSlotClientTLSMinVersion = 4 // root client_tls.min_version, see TLSVersions
 )
 
+// EndpointSlotFlags is the slot of Endpoint.Details holding the EndpointFlag*
+// bitset. Slots 0 to 5 are the output encoding, the number of
+// input_query_strings and input_headers, the timeout in milliseconds, the
+// BitEndpoint* wildcards and the number of unsafe backend methods.
+const EndpointSlotFlags = 6
+
+// Bits of the EndpointSlotFlags slot. EndpointFlagAI is set when any of the
+// other three is: the endpoint is an AI endpoint, as the gateway classifies it
+// for AI-only licenses. The other bits say where an ai/* namespace was found,
+// and more than one can be set.
+const (
+	EndpointFlagAI           = iota
+	EndpointFlagAIOnEndpoint // in the extra_config of the endpoint
+	EndpointFlagAIOnBackend  // in the extra_config of a backend of the endpoint
+	EndpointFlagAIInWorkflow // in the extra_config of a backend of a workflow, at any depth
+)
+
 const (
 	EncodingNOOP = iota
 	EncodingJSON
