@@ -154,51 +154,41 @@ var componentAlias = map[string]string{
 }
 
 func applyAlias(s Service) Service {
-	for k, v := range s.Components {
-		if alias, ok := componentAlias[k]; ok {
-			s.Components[alias] = v
-			delete(s.Components, k)
-		}
+	aliasComponents(s.Components)
+	for _, a := range s.Agents {
+		aliasComponents(a.Components)
+		aliasBackends(a.Backends)
 	}
-
-	for i, a := range s.Agents {
-		for k, v := range a.Components {
-			if alias, ok := componentAlias[k]; ok {
-				s.Agents[i].Components[alias] = v
-				delete(s.Agents[i].Components, k)
-			}
-		}
-		for j, b := range a.Backends {
-			for k, v := range b.Components {
-				if alias, ok := componentAlias[k]; ok {
-					s.Agents[i].Backends[j].Components[alias] = v
-					delete(s.Agents[i].Backends[j].Components, k)
-				}
-			}
-		}
+	for _, e := range s.Endpoints {
+		aliasComponents(e.Components)
+		aliasBackends(e.Backends)
 	}
-
-	for i, e := range s.Endpoints {
-		for k, v := range e.Components {
-			if alias, ok := componentAlias[k]; ok {
-				s.Endpoints[i].Components[alias] = v
-				delete(s.Endpoints[i].Components, k)
-			}
-		}
-		for j, b := range e.Backends {
-			for k, v := range b.Components {
-				if alias, ok := componentAlias[k]; ok {
-					s.Endpoints[i].Backends[j].Components[alias] = v
-					delete(s.Endpoints[i].Backends[j].Components, k)
-				}
-			}
-		}
-	}
-
 	return s
 }
 
-func (s *Service) normalize() { // skipcq: GO-R1005, GO-W1029
+// aliasBackends replaces the namespaces of the backends, and of their nested
+// workflows, with their aliases.
+func aliasBackends(bs []Backend) {
+	for _, b := range bs {
+		aliasComponents(b.Components)
+		if b.Workflow != nil {
+			aliasComponents(b.Workflow.Components)
+			aliasBackends(b.Workflow.Backends)
+		}
+	}
+}
+
+// aliasComponents replaces the namespaces in c with their aliases.
+func aliasComponents(c Component) {
+	for k, v := range c {
+		if alias, ok := componentAlias[k]; ok {
+			c[alias] = v
+			delete(c, k)
+		}
+	}
+}
+
+func (s *Service) normalize() { // skipcq: GO-W1029
 	if s == nil {
 		return
 	}
@@ -214,93 +204,58 @@ func (s *Service) normalize() { // skipcq: GO-R1005, GO-W1029
 	if s.Agents == nil {
 		s.Agents = []Agent{}
 	}
-	if s.Components == nil {
-		s.Components = Component{}
-	}
+	s.Components = normalizeComponents(s.Components, alias)
 
-	for k, v := range s.Components {
-		if v == nil {
-			s.Components[k] = []int{}
-		}
-		if name, ok := alias[k]; ok {
-			s.Components[name] = s.Components[k]
-			delete(s.Components, k)
-		}
-	}
-
-	// range by index: the nil checks below must update the slice elements,
-	// not copies of them
+	// range by index: the nil checks must update the slice elements, not
+	// copies of them
 	for i := range s.Endpoints {
-		e := &s.Endpoints[i]
-		if e.Backends == nil {
-			e.Backends = []Backend{}
-		}
-		if e.Components == nil {
-			e.Components = Component{}
-		}
-
-		for k, v := range e.Components {
-			if v == nil {
-				e.Components[k] = []int{}
-			}
-			if name, ok := alias[k]; ok {
-				e.Components[name] = e.Components[k]
-				delete(e.Components, k)
-			}
-		}
-
-		for j := range e.Backends {
-			b := &e.Backends[j]
-			if b.Components == nil {
-				b.Components = Component{}
-			}
-
-			for k, v := range b.Components {
-				if v == nil {
-					b.Components[k] = []int{}
-				}
-				if name, ok := alias[k]; ok {
-					b.Components[name] = b.Components[k]
-					delete(b.Components, k)
-				}
-			}
-		}
+		normalizeEndpoint(&s.Endpoints[i], alias)
 	}
-
 	for i := range s.Agents {
 		a := &s.Agents[i]
 		if a.Backends == nil {
 			a.Backends = []Backend{}
 		}
-		if a.Components == nil {
-			a.Components = Component{}
-		}
+		a.Components = normalizeComponents(a.Components, alias)
+		normalizeBackends(a.Backends, alias)
+	}
+}
 
-		for k, v := range a.Components {
-			if v == nil {
-				a.Components[k] = []int{}
-			}
-			if name, ok := alias[k]; ok {
-				a.Components[name] = a.Components[k]
-				delete(a.Components, k)
-			}
-		}
+// normalizeEndpoint normalizes an endpoint or a workflow.
+func normalizeEndpoint(e *Endpoint, alias map[string]string) {
+	if e.Backends == nil {
+		e.Backends = []Backend{}
+	}
+	e.Components = normalizeComponents(e.Components, alias)
+	normalizeBackends(e.Backends, alias)
+}
 
-		for j := range a.Backends {
-			b := &a.Backends[j]
-			if b.Components == nil {
-				b.Components = Component{}
-			}
-
-			for k, v := range b.Components {
-				if v == nil {
-					b.Components[k] = []int{}
-				}
-				if name, ok := alias[k]; ok {
-					b.Components[name] = b.Components[k]
-					delete(b.Components, k)
-				}
-			}
+// normalizeBackends normalizes the backends and their nested workflows. A nil
+// Workflow, which every payload of older versions has, stays nil.
+func normalizeBackends(bs []Backend, alias map[string]string) {
+	for i := range bs {
+		b := &bs[i]
+		b.Components = normalizeComponents(b.Components, alias)
+		if b.Workflow != nil {
+			normalizeEndpoint(b.Workflow, alias)
 		}
 	}
+}
+
+// normalizeComponents returns c, or an empty Component when it is nil, with
+// nil values replaced by empty slices and the aliases by their namespaces.
+func normalizeComponents(c Component, alias map[string]string) Component {
+	if c == nil {
+		return Component{}
+	}
+	for k, v := range c {
+		if v == nil {
+			c[k] = []int{}
+		}
+		if name, ok := alias[k]; ok {
+			c[name] = c[k]
+			delete(c, k)
+		}
+	}
+	return c
 }

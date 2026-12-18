@@ -400,7 +400,9 @@ func ExampleParse() {
 	//       0,
 	//       0,
 	//       0,
-	//       0
+	//       0,
+	//       3,
+	//       3
 	//     ],
 	//     "auth/api-keys": [],
 	//     "auth/revoker": [
@@ -723,7 +725,9 @@ func ExampleParse_v3() {
 	//       0,
 	//       0,
 	//       0,
-	//       0
+	//       0,
+	//       2,
+	//       2
 	//     ],
 	//     "auth/revoker": [
 	//       1,
@@ -909,7 +913,9 @@ func ExampleParse_v3Components() {
 	//       2,
 	//       1,
 	//       1,
-	//       1
+	//       1,
+	//       0,
+	//       0
 	//     ],
 	//     "modifier/lua-endpoint": [
 	//       29,
@@ -932,6 +938,158 @@ func ExampleParse_v3Components() {
 	//       0,
 	//       1,
 	//       0
+	//     ]
+	//   }
+	// }
+}
+
+// ExampleParse_v3Workflows records what Parse makes of
+// tests/v3-workflows.json: an endpoint backend with a workflow nested two
+// levels deep, an async agent, and an MCP tool whose workflow nests another.
+func ExampleParse_v3Workflows() {
+	cfg, err := parseV3Fixture("./tests/v3-workflows.json")
+	if err != nil {
+		fmt.Println(err.Error())
+		return
+	}
+
+	result := Parse(&cfg)
+	r, _ := json.MarshalIndent(result, "", "  ")
+	fmt.Println(string(r))
+
+	// output:
+	// {
+	//   "d": [
+	//     8192,
+	//     0,
+	//     0,
+	//     0,
+	//     0
+	//   ],
+	//   "a": [
+	//     {
+	//       "d": [
+	//         64,
+	//         1,
+	//         0,
+	//         2000
+	//       ],
+	//       "b": [
+	//         {
+	//           "d": [
+	//             64
+	//           ],
+	//           "c": {
+	//             "backend/http/client": [
+	//               3,
+	//               1,
+	//               0
+	//             ],
+	//             "qos/http-cache": [
+	//               1
+	//             ]
+	//           }
+	//         }
+	//       ],
+	//       "c": {
+	//         "async/amqp": []
+	//       }
+	//     }
+	//   ],
+	//   "e": [
+	//     {
+	//       "d": [
+	//         2,
+	//         0,
+	//         0,
+	//         2000,
+	//         0,
+	//         0
+	//       ],
+	//       "b": [
+	//         {
+	//           "d": [
+	//             64
+	//           ],
+	//           "c": {}
+	//         },
+	//         {
+	//           "d": [
+	//             1088
+	//           ],
+	//           "c": {
+	//             "workflow": []
+	//           },
+	//           "w": {
+	//             "d": [
+	//               1,
+	//               2,
+	//               1
+	//             ],
+	//             "b": [
+	//               {
+	//                 "d": [
+	//                   64
+	//                 ],
+	//                 "c": {}
+	//               },
+	//               {
+	//                 "d": [
+	//                   64
+	//                 ],
+	//                 "c": {
+	//                   "workflow": []
+	//                 },
+	//                 "w": {
+	//                   "d": [
+	//                     0,
+	//                     1,
+	//                     2
+	//                   ],
+	//                   "b": [
+	//                     {
+	//                       "d": [
+	//                         64
+	//                       ],
+	//                       "c": {
+	//                         "backend/http/client": [
+	//                           3,
+	//                           1,
+	//                           0
+	//                         ],
+	//                         "qos/circuit-breaker": [],
+	//                         "qos/http-cache": [
+	//                           1
+	//                         ],
+	//                         "qos/ratelimit/proxy": []
+	//                       }
+	//                     }
+	//                   ],
+	//                   "c": {
+	//                     "proxy": [
+	//                       0
+	//                     ]
+	//                   }
+	//                 }
+	//               }
+	//             ],
+	//             "c": {}
+	//           }
+	//         }
+	//       ],
+	//       "c": {}
+	//     }
+	//   ],
+	//   "c": {
+	//     "ai/mcp": [
+	//       1,
+	//       1,
+	//       0,
+	//       0,
+	//       0,
+	//       0,
+	//       1,
+	//       2
 	//     ]
 	//   }
 	// }

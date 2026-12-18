@@ -1,6 +1,7 @@
 package audit
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
 
@@ -192,5 +193,58 @@ func TestProxyBits_unique(t *testing.T) {
 			t.Errorf("%s and %s share bit %d", name, other, bit)
 		}
 		seen[bit] = name
+	}
+}
+
+func Test_parseWorkflow(t *testing.T) {
+	var cfg map[string]interface{}
+	if err := json.Unmarshal([]byte(`{
+		"backend": [
+			"not an object",
+			{
+				"group": "g",
+				"allow": "not a list",
+				"extra_config": {"workflow": {"endpoint": "/nested"}}
+			}
+		],
+		"extra_config": {"proxy": {"sequential": "not a bool"}}
+	}`), &cfg); err != nil {
+		t.Fatal(err)
+	}
+
+	w := parseWorkflow(cfg, 3)
+	if want := []int{1 << WorkflowSequential, 1, 3}; !reflect.DeepEqual(w.Details, want) {
+		t.Errorf("workflow details: have %v, want %v", w.Details, want)
+	}
+	if len(w.Backends) != 1 {
+		t.Fatalf("have %d backends, want 1", len(w.Backends))
+	}
+	// the key of a wrong type doesn't stop the others from being decoded
+	if b := w.Backends[0]; !hasBit(b.Details[0], BackendGroup) || hasBit(b.Details[0], BackendAllow) {
+		t.Errorf("backend details: have %b, want the group bit only", b.Details[0])
+	}
+	nested := w.Backends[0].Workflow
+	if nested == nil {
+		t.Fatal("nested workflow not parsed")
+	}
+	if want := []int{1 << WorkflowSequential, 0, 4}; !reflect.DeepEqual(nested.Details, want) {
+		t.Errorf("nested workflow details: have %v, want %v", nested.Details, want)
+	}
+}
+
+func Test_countMCPToolWorkflows(t *testing.T) {
+	var tools []interface{}
+	if err := json.Unmarshal([]byte(`[
+		"not an object",
+		{"name": "without-workflow"},
+		{"name": "flat", "workflow": {"backend": [{}, {}]}},
+		{"name": "nested", "workflow": {"backend": [{"extra_config": {"workflow": {"backend": [{}]}}}]}}
+	]`), &tools); err != nil {
+		t.Fatal(err)
+	}
+
+	workflows, backends := countMCPToolWorkflows(tools)
+	if workflows != 2 || backends != 4 {
+		t.Errorf("have %d workflows and %d backends, want 2 and 4", workflows, backends)
 	}
 }

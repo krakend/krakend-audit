@@ -20,6 +20,35 @@ func hasBit(x, y int) bool {
 	return (x>>y)&1 == 1
 }
 
+// forEachBackend calls fn with every backend of the endpoints and async agents
+// and of the workflows nested in them, until fn returns false.
+func forEachBackend(s *Service, fn func(Backend) bool) {
+	for _, e := range s.Endpoints {
+		if !walkBackends(e.Backends, fn) {
+			return
+		}
+	}
+	for _, a := range s.Agents {
+		if !walkBackends(a.Backends, fn) {
+			return
+		}
+	}
+}
+
+// walkBackends calls fn with every backend in bs and in their workflows, and
+// returns false as soon as fn does.
+func walkBackends(bs []Backend, fn func(Backend) bool) bool {
+	for _, b := range bs {
+		if !fn(b) {
+			return false
+		}
+		if b.Workflow != nil && !walkBackends(b.Workflow.Backends, fn) {
+			return false
+		}
+	}
+	return true
+}
+
 func hasBasicAuth(s *Service) bool {
 	// check basic auth in plugin
 	if len(s.Components[PluginHandlerNamespace]) > 0 && hasBit(s.Components[PluginHandlerNamespace][0], parseServerPlugin("basic-auth")) {
@@ -112,18 +141,13 @@ func hasH2C(s *Service) bool {
 }
 
 func hasBackendInsecureConnections(s *Service) bool {
-	for _, e := range s.Endpoints {
-		for _, b := range e.Backends {
-			v, ok := b.Components["backend/http/client"]
-			if !ok || len(v) == 0 {
-				continue
-			}
-			if hasBit(v[0], BackendComponentHTTPClientAllowInsecureConnections) {
-				return true
-			}
-		}
-	}
-	return false
+	found := false
+	forEachBackend(s, func(b Backend) bool {
+		v, ok := b.Components["backend/http/client"]
+		found = ok && len(v) > 0 && hasBit(v[0], BackendComponentHTTPClientAllowInsecureConnections)
+		return !found
+	})
+	return found
 }
 
 func hasEndpointWildcard(s *Service) bool {
@@ -222,11 +246,14 @@ func hasNoRatelimit(s *Service) bool {
 			"qos/ratelimit/router/redis", "qos/ratelimit/tiered", "governance/quota") {
 			return false
 		}
-		for _, b := range e.Backends {
-			if hasAnyComponent(b.Components, ratelimitProxy.Namespace, "governance/quota") {
-				return false
-			}
-		}
+	}
+	found := false
+	forEachBackend(s, func(b Backend) bool {
+		found = hasAnyComponent(b.Components, ratelimitProxy.Namespace, "governance/quota")
+		return !found
+	})
+	if found {
+		return false
 	}
 
 	serverPlugins, ok := s.Components[PluginHandlerNamespace]
@@ -253,19 +280,16 @@ func hasAnyComponent(c Component, namespaces ...string) bool {
 
 func hasNoCB(s *Service) bool {
 	for _, e := range s.Endpoints {
-		_, ok := e.Components[cb.Namespace]
-		if ok {
+		if _, ok := e.Components[cb.Namespace]; ok {
 			return false
 		}
-		for _, b := range e.Backends {
-			_, ok := b.Components[cb.Namespace]
-			_, okHttp := b.Components["qos/circuit-breaker/http"]
-			if ok || okHttp {
-				return false
-			}
-		}
 	}
-	return true
+	found := false
+	forEachBackend(s, func(b Backend) bool {
+		found = hasAnyComponent(b.Components, cb.Namespace, "qos/circuit-breaker/http")
+		return !found
+	})
+	return !found
 }
 
 func hasTimeoutBiggerThan(d int) func(*Service) bool {
@@ -390,18 +414,13 @@ func hasEmptyGRPCServer(s *Service) bool {
 }
 
 func hasUnlimitedCache(s *Service) bool {
-	for _, e := range s.Endpoints {
-		for _, b := range e.Backends {
-			cache, ok := b.Components[httpcache.Namespace]
-			if !ok {
-				continue
-			}
-			// a qos/http-cache that is not an object is stored as an empty
-			// slice, and krakend-httpcache falls back to an unbounded cache
-			if len(cache) == 0 || !hasBit(cache[0], 1) || !hasBit(cache[0], 2) {
-				return true
-			}
-		}
-	}
-	return false
+	found := false
+	forEachBackend(s, func(b Backend) bool {
+		cache, ok := b.Components[httpcache.Namespace]
+		// a qos/http-cache that is not an object is stored as an empty slice,
+		// and krakend-httpcache falls back to an unbounded cache
+		found = ok && (len(cache) == 0 || !hasBit(cache[0], 1) || !hasBit(cache[0], 2))
+		return !found
+	})
+	return found
 }
