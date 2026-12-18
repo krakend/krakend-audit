@@ -166,6 +166,58 @@ func TestAudit_v3Rules(t *testing.T) {
 	}
 }
 
+// TestAudit_v3Workflows checks that the backend rules see the backends of the
+// async agents and of nested workflows in tests/v3-workflows.json. Its only
+// insecure, unbounded cache, circuit breaker and rate limit backends are the
+// one of the agent and the one of the workflow nested two levels deep.
+func TestAudit_v3Workflows(t *testing.T) {
+	levels := []string{SeverityCritical, SeverityHigh, SeverityMedium, SeverityLow}
+
+	for _, tc := range []struct {
+		name   string
+		keep   func(*config.ServiceConfig)
+		raised map[string]bool
+	}{
+		{
+			name:   "all",
+			keep:   func(*config.ServiceConfig) {},
+			raised: map[string]bool{"2.1.9": true, "2.3.1": true, "3.1.2": false, "3.1.3": false},
+		},
+		{
+			name:   "workflows only",
+			keep:   func(cfg *config.ServiceConfig) { cfg.AsyncAgents = nil },
+			raised: map[string]bool{"2.1.9": true, "2.3.1": true, "3.1.2": false, "3.1.3": false},
+		},
+		{
+			name:   "agent only",
+			keep:   func(cfg *config.ServiceConfig) { cfg.Endpoints = nil },
+			raised: map[string]bool{"2.1.9": true, "2.3.1": true, "3.1.2": true, "3.1.3": true},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, err := parseV3Fixture("./tests/v3-workflows.json")
+			if err != nil {
+				t.Fatal(err)
+			}
+			tc.keep(&cfg)
+
+			result, err := Audit(&cfg, nil, levels)
+			if err != nil {
+				t.Fatal(err)
+			}
+			raised := map[string]bool{}
+			for _, r := range result.Recommendations {
+				raised[r.Rule] = true
+			}
+			for id, want := range tc.raised {
+				if raised[id] != want {
+					t.Errorf("rule %s raised: %v, want: %v", id, raised[id], want)
+				}
+			}
+		})
+	}
+}
+
 // TestAudit_v3Plugins checks the rules that read the plugins of
 // tests/v3-plugins.json: its wildcard plugin raises 7.1.1, while basic-auth
 // and redis-ratelimit, custom plugins since KrakenD 3.0, neither raise 1.1.1

@@ -1,0 +1,159 @@
+{
+  "$schema": "https://www.krakend.io/schema/v3.1/krakend.json",
+  "version": 4,
+  "name": "v3 workflows",
+  "port": 8080,
+  "timeout": "2s",
+  "extra_config": {
+    "ai/mcp": {
+      "servers": [
+        {
+          "name": "orders",
+          "title": "Orders",
+          "version": "1.0.0",
+          "tools": [
+            {
+              "name": "order_status",
+              "title": "Order status",
+              "description": "Returns the status of an order",
+              "workflow": {
+                "endpoint": "/status/{id}",
+                "backend": [
+                  {
+                    "host": [
+                      "http://orders:8000"
+                    ],
+                    "url_pattern": "/orders/{id}",
+                    "extra_config": {
+                      "workflow": {
+                        "endpoint": "/status/{id}/shipping",
+                        "backend": [
+                          {
+                            "host": [
+                              "http://shipping:8000"
+                            ],
+                            "url_pattern": "/shipments/{id}"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "endpoints": [
+    {
+      "endpoint": "/orders/{id}",
+      "backend": [
+        {
+          "host": [
+            "http://orders:8000"
+          ],
+          "url_pattern": "/orders/{id}"
+        },
+        {
+          "host": [
+            "http://orders:8000"
+          ],
+          "url_pattern": "/orders/{id}/lines",
+          "group": "lines",
+          "extra_config": {
+            "workflow": {
+              "endpoint": "/orders/{id}/lines",
+              "backend": [
+                {
+                  "host": [
+                    "http://catalog:8000"
+                  ],
+                  "url_pattern": "/products"
+                },
+                {
+                  "host": [
+                    "http://stock:8000"
+                  ],
+                  "url_pattern": "/stock",
+                  "extra_config": {
+                    "workflow": {
+                      "endpoint": "/orders/{id}/stock",
+                      "extra_config": {
+                        "proxy": {
+                          "sequential": false
+                        }
+                      },
+                      "backend": [
+                        {
+                          "host": [
+                            "https://warehouse:8443"
+                          ],
+                          "url_pattern": "/levels",
+                          "extra_config": {
+                            "backend/http/client": {
+                              "client_tls": {
+                                "allow_insecure_connections": true
+                              }
+                            },
+                            "qos/http-cache": {
+                              "shared": true
+                            },
+                            "qos/circuit-breaker": {
+                              "interval": 60,
+                              "timeout": 10,
+                              "max_errors": 1
+                            },
+                            "qos/ratelimit/proxy": {
+                              "max_rate": 10,
+                              "capacity": 10
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "async_agent": [
+    {
+      "name": "orders-consumer",
+      "consumer": {
+        "topic": "orders.*"
+      },
+      "extra_config": {
+        "async/amqp": {
+          "name": "orders",
+          "host": "amqp://rabbitmq:5672/",
+          "exchange": "orders"
+        }
+      },
+      "backend": [
+        {
+          "host": [
+            "https://warehouse:8443"
+          ],
+          "url_pattern": "/reserve",
+          "method": "POST",
+          "extra_config": {
+            "backend/http/client": {
+              "client_tls": {
+                "allow_insecure_connections": true
+              }
+            },
+            "qos/http-cache": {
+              "shared": true
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

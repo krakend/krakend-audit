@@ -109,7 +109,7 @@ func parseAsyncAgents(as []*config.AsyncAgent) []Agent {
 				a.Connection.MaxRetries,
 				int(a.Consumer.Timeout / time.Millisecond),
 			},
-			Backends:   parseBackends(a.Backend),
+			Backends:   parseBackends(a.Backend, 0),
 			Components: parseComponents(a.ExtraConfig),
 		}
 
@@ -174,7 +174,7 @@ func parseEndpoints(es []*config.EndpointConfig) []Endpoint {
 				numUnsafeMethods,
 				aiEndpointFlags(e), // EndpointSlotFlags
 			},
-			Backends:   parseBackends(e.Backend),
+			Backends:   parseBackends(e.Backend, 0),
 			Components: parseComponents(e.ExtraConfig),
 		}
 
@@ -270,7 +270,9 @@ func parseEncoding(enc string) int {
 	}
 }
 
-func parseBackends(bs []*config.Backend) []Backend {
+// parseBackends returns the backends of an endpoint or agent, with depth 0,
+// or of a workflow at that depth, and parses the workflows they declare.
+func parseBackends(bs []*config.Backend, depth int) []Backend {
 	var backends []Backend
 
 	for _, b := range bs {
@@ -297,10 +299,45 @@ func parseBackends(bs []*config.Backend) []Backend {
 			Details:    []int{v1},
 			Components: parseComponents(b.ExtraConfig),
 		}
+		if w, ok := b.ExtraConfig["workflow"].(map[string]interface{}); ok {
+			backend.Workflow = parseWorkflow(w, depth+1)
+		}
 
 		backends = append(backends, backend)
 	}
 	return backends
+}
+
+// parseWorkflow returns a workflow, the one of a backend or of an MCP tool, at
+// the given nesting depth, or nil when a backend of the workflow can't be
+// decoded: the gateway would not run it as written, so it is not audited.
+// Lura leaves it in extra_config, so its backends are decoded from the raw
+// config.
+func parseWorkflow(cfg map[string]interface{}, depth int) *Endpoint {
+	raw, _ := cfg["backend"].([]interface{})
+	bs := make([]*config.Backend, 0, len(raw))
+	for _, r := range raw {
+		m, ok := r.(map[string]interface{})
+		if !ok {
+			return nil
+		}
+		b := &config.Backend{}
+		if err := mapstructure.Decode(m, b); err != nil {
+			return nil
+		}
+		bs = append(bs, b)
+	}
+
+	extra, _ := cfg["extra_config"].(map[string]interface{})
+	d := make([]int, 2)
+	d[WorkflowSlotBackends] = len(bs)
+	d[WorkflowSlotDepth] = depth
+
+	return &Endpoint{
+		Details:    d,
+		Backends:   parseBackends(bs, depth),
+		Components: parseComponents(extra),
+	}
 }
 
 func parseComponents(cfg config.ExtraConfig) Component { // skipcq: GO-R1005
@@ -994,9 +1031,10 @@ func parseLua(cfg map[string]interface{}) []int {
 }
 
 // parseMCPServers returns the ai/mcp component of a servers list: the number
-// of servers and tools, then the number of servers using each option.
+// of servers and tools, the number of servers using each option, and the
+// number of tools with a workflow and of backends in those workflows.
 func parseMCPServers(servers []interface{}) []int {
-	res := make([]int, 6)
+	res := make([]int, 8)
 	for _, server := range servers {
 		server, ok := server.(map[string]interface{})
 		if !ok {
@@ -1006,6 +1044,9 @@ func parseMCPServers(servers []interface{}) []int {
 
 		if tools, ok := server["tools"].([]interface{}); ok {
 			res[1] += len(tools)
+			workflows, backends := countMCPToolWorkflows(tools)
+			res[AiMCPSlotToolWorkflows] += workflows
+			res[AiMCPSlotToolWorkflowBackends] += backends
 		}
 		if v, ok := server["stateless"].(bool); ok && v {
 			res[AiMCPSlotStateless]++
@@ -1023,6 +1064,31 @@ func parseMCPServers(servers []interface{}) []int {
 		}
 	}
 	return res
+}
+
+// countMCPToolWorkflows returns how many tools declare a workflow and how many
+// backends those workflows have, nested workflows included.
+func countMCPToolWorkflows(tools []interface{}) (workflows, backends int) {
+	for _, tool := range tools {
+		tool, ok := tool.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		w, ok := tool["workflow"].(map[string]interface{})
+		if !ok {
+			continue
+		}
+		workflow := parseWorkflow(w, 1)
+		if workflow == nil {
+			continue
+		}
+		workflows++
+		walkBackends(workflow.Backends, func(Backend) bool {
+			backends++
+			return true
+		})
+	}
+	return workflows, backends
 }
 
 // parseLLM returns the ai/llm component: the vendor bit, whether the first

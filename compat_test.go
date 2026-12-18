@@ -84,19 +84,28 @@ func checkCompatPayload(t *testing.T, payload string) {
 }
 
 // allComponents returns the component maps of the service, its agents, its
-// endpoints and all their backends.
+// endpoints and all their backends and workflows.
 func allComponents(s Service) []Component {
 	components := []Component{s.Components}
 	for _, a := range s.Agents {
 		components = append(components, a.Components)
-		for _, b := range a.Backends {
-			components = append(components, b.Components)
-		}
+		components = appendBackendComponents(components, a.Backends)
 	}
 	for _, e := range s.Endpoints {
 		components = append(components, e.Components)
-		for _, b := range e.Backends {
-			components = append(components, b.Components)
+		components = appendBackendComponents(components, e.Backends)
+	}
+	return components
+}
+
+// appendBackendComponents appends the component maps of the backends and of
+// their nested workflows.
+func appendBackendComponents(components []Component, bs []Backend) []Component {
+	for _, b := range bs {
+		components = append(components, b.Components)
+		if b.Workflow != nil {
+			components = append(components, b.Workflow.Components)
+			components = appendBackendComponents(components, b.Workflow.Backends)
 		}
 	}
 	return components

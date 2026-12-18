@@ -1,8 +1,12 @@
 package audit
 
 import (
+	"bytes"
+	"compress/gzip"
 	"crypto/rand"
+	"encoding/gob"
 	"fmt"
+	"os"
 	"reflect"
 	"testing"
 	"time"
@@ -80,6 +84,27 @@ func TestNormalize_backendComponents(t *testing.T) {
 	}
 	if b := s.Agents[0].Backends[0]; b.Components == nil {
 		t.Errorf("agent backend not normalized: %+v", b)
+	}
+}
+
+func TestNormalize_workflows(t *testing.T) {
+	s := Service{
+		Endpoints: []Endpoint{{Backends: []Backend{{Workflow: &Endpoint{
+			Backends: []Backend{{Components: Component{"z": nil}}},
+		}}}}},
+		Agents: []Agent{{Backends: []Backend{{Workflow: &Endpoint{}}}}},
+	}
+	s.normalize()
+
+	w := s.Endpoints[0].Backends[0].Workflow
+	if w.Components == nil {
+		t.Errorf("workflow not normalized: %+v", w)
+	}
+	if c := w.Backends[0].Components; c["backend/http/client"] == nil {
+		t.Errorf("workflow backend not normalized: %+v", c)
+	}
+	if w := s.Agents[0].Backends[0].Workflow; w.Backends == nil || w.Components == nil {
+		t.Errorf("agent workflow not normalized: %+v", w)
 	}
 }
 
@@ -304,4 +329,122 @@ func TestMarshal_v31Aliases(t *testing.T) {
 	if !reflect.DeepEqual(in, out) {
 		t.Errorf("round trip differs:\nhave %+v\nwant %+v", out, in)
 	}
+}
+
+// TestMarshal_workflows round trips the nested workflows of
+// tests/v3-workflows.json and checks that their namespaces travel as aliases.
+func TestMarshal_workflows(t *testing.T) {
+	cfg, err := parseV3Fixture("./tests/v3-workflows.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := Parse(&cfg)
+	want := in.Clone()
+
+	b, err := Marshal(&in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(in, want) {
+		t.Error("Marshal changed its input")
+	}
+
+	var raw Service
+	if err := decodePayload(b, &raw); err != nil {
+		t.Fatal(err)
+	}
+	workflow := raw.Endpoints[0].Backends[1].Workflow
+	if workflow == nil || len(workflow.Backends) < 2 || workflow.Backends[1].Workflow == nil {
+		t.Fatalf("nested workflow not encoded: %+v", raw.Endpoints[0].Backends[1])
+	}
+	nested := workflow.Backends[1].Workflow
+	if _, ok := nested.Components["d"]; !ok {
+		t.Errorf("proxy of the nested workflow not aliased: %v", nested.Components)
+	}
+	if _, ok := nested.Backends[0].Components["z"]; !ok {
+		t.Errorf("backend/http/client of the nested workflow not aliased: %v", nested.Backends[0].Components)
+	}
+
+	var out Service
+	if err := Unmarshal(b, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(in, out) {
+		t.Errorf("round trip differs:\nhave %+v\nwant %+v", out, in)
+	}
+}
+
+// TestUnmarshal_noWorkflows decodes a payload built before workflows were
+// parsed: every backend decodes with a nil Workflow.
+func TestUnmarshal_noWorkflows(t *testing.T) {
+	b, err := os.ReadFile("testdata/compat/v2.0.1.bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s Service
+	if err := Unmarshal(b, &s); err != nil {
+		t.Fatal(err)
+	}
+	backends := 0
+	forEachBackend(&s, func(b Backend) bool {
+		backends++
+		if b.Workflow != nil {
+			t.Errorf("unexpected workflow: %+v", b.Workflow)
+		}
+		return true
+	})
+	if backends == 0 {
+		t.Error("the payload has no backends")
+	}
+}
+
+// TestUnmarshal_decoderWithoutWorkflows decodes a payload with nested
+// workflows into the types of a release that doesn't know Backend.Workflow,
+// as krakend-usage-api does until it is updated: gob skips the field.
+func TestUnmarshal_decoderWithoutWorkflows(t *testing.T) {
+	type oldBackend struct {
+		Details    []int
+		Components map[string][]int
+	}
+	type oldEndpoint struct {
+		Details    []int
+		Backends   []oldBackend
+		Components map[string][]int
+	}
+	type oldService struct {
+		Details    []int
+		Agents     []oldEndpoint
+		Endpoints  []oldEndpoint
+		Components map[string][]int
+	}
+
+	cfg, err := parseV3Fixture("./tests/v3-workflows.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := Parse(&cfg)
+	b, err := Marshal(&in)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var out oldService
+	if err := decodePayload(b, &out); err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Endpoints) != 1 || len(out.Endpoints[0].Backends) != 2 || len(out.Agents) != 1 {
+		t.Fatalf("unexpected decoded payload: %+v", out)
+	}
+	if _, ok := out.Endpoints[0].Backends[1].Components["62"]; !ok {
+		t.Errorf("workflow component lost: %v", out.Endpoints[0].Backends[1].Components)
+	}
+}
+
+// decodePayload decodes a Marshal payload into v without normalizing it.
+func decodePayload(b []byte, v interface{}) error {
+	zr, err := gzip.NewReader(bytes.NewReader(b))
+	if err != nil {
+		return err
+	}
+	return gob.NewDecoder(zr).Decode(v)
 }

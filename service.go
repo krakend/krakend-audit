@@ -73,6 +73,9 @@ func (e Endpoint) Clone() Endpoint {
 type Backend struct {
 	Details    []int     `json:"d"`
 	Components Component `json:"c"`
+	// Workflow is the workflow declared in the extra_config of the backend,
+	// or nil. Its Details follow the Workflow* layout, not the endpoint one.
+	Workflow *Endpoint `json:"w,omitempty"`
 }
 
 // Clone returns a deep copy of the backend
@@ -82,6 +85,10 @@ func (b Backend) Clone() Backend {
 		Components: b.Components.Clone(),
 	}
 	copy(res.Details, b.Details)
+	if b.Workflow != nil {
+		w := b.Workflow.Clone()
+		res.Workflow = &w
+	}
 	return res
 }
 
@@ -129,6 +136,20 @@ const (
 	AiMCPSlotJSONResponse       = 3
 	AiMCPSlotToolAudienceSource = 4
 	AiMCPSlotPingPeriod         = 5
+)
+
+// Slots of the ai/mcp component counting the tools that declare a workflow
+// and the backends in those workflows, nested workflows included.
+const (
+	AiMCPSlotToolWorkflows        = 6
+	AiMCPSlotToolWorkflowBackends = 7
+)
+
+// Slots of the Details of a workflow (Backend.Workflow). Whether it calls its
+// backends sequentially is in its proxy component (ProxySequential).
+const (
+	WorkflowSlotBackends = 0 // number of backends of the workflow
+	WorkflowSlotDepth    = 1 // 1 for a workflow in a backend of an endpoint or agent, 2 for one nested in it, and so on
 )
 
 // TLSVersions lists the values of min_version. A version is stored as its
