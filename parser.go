@@ -172,6 +172,7 @@ func parseEndpoints(es []*config.EndpointConfig) []Endpoint {
 				int(e.Timeout / time.Millisecond),
 				wildcards,
 				numUnsafeMethods,
+				aiEndpointFlags(e), // EndpointSlotFlags
 			},
 			Backends:   parseBackends(e.Backend),
 			Components: parseComponents(e.ExtraConfig),
@@ -180,6 +181,74 @@ func parseEndpoints(es []*config.EndpointConfig) []Endpoint {
 		endpoints = append(endpoints, endpoint)
 	}
 	return endpoints
+}
+
+// aiEndpointFlags classifies a root endpoint as AI or normal and returns its
+// EndpointFlag* bits. An endpoint is AI when its extra_config, the
+// extra_config of any of its backends, or the extra_config of any backend of
+// a workflow nested at any depth under them has a namespace starting with
+// "ai/". The prefix, not a list of namespaces, makes new AI components count
+// without a change here.
+//
+// This is the rule the gateway applies when an AI-only license checks the
+// endpoints at startup: change both together, or the telemetry and the
+// gateway logs will disagree.
+func aiEndpointFlags(e *config.EndpointConfig) int {
+	flags := 0
+	if hasAINamespace(e.ExtraConfig) {
+		flags = addBit(flags, EndpointFlagAIOnEndpoint)
+	}
+	for _, b := range e.Backend {
+		if hasAINamespace(b.ExtraConfig) {
+			flags = addBit(flags, EndpointFlagAIOnBackend)
+		}
+		if workflowHasAI(b.ExtraConfig) {
+			flags = addBit(flags, EndpointFlagAIInWorkflow)
+		}
+	}
+	if flags != 0 {
+		flags = addBit(flags, EndpointFlagAI)
+	}
+	return flags
+}
+
+func hasAINamespace(extra map[string]interface{}) bool {
+	for k := range extra {
+		if strings.HasPrefix(k, "ai/") {
+			return true
+		}
+	}
+	return false
+}
+
+// workflowHasAI reports whether a backend of the workflow in the backend
+// extra_config received, or of a workflow nested under it, has an ai/*
+// namespace. Lura doesn't parse workflows, so it walks the raw maps and skips
+// any value that doesn't have the expected type. The extra_config of the
+// workflow itself is not checked, like in the gateway rule.
+func workflowHasAI(extra map[string]interface{}) bool {
+	workflow, ok := extra["workflow"].(map[string]interface{})
+	if !ok {
+		return false
+	}
+	backends, ok := workflow["backend"].([]interface{})
+	if !ok {
+		return false
+	}
+	for _, b := range backends {
+		backend, ok := b.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		backendExtra, ok := backend["extra_config"].(map[string]interface{})
+		if !ok {
+			continue
+		}
+		if hasAINamespace(backendExtra) || workflowHasAI(backendExtra) {
+			return true
+		}
+	}
+	return false
 }
 
 func parseEncoding(enc string) int {
