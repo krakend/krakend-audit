@@ -326,3 +326,120 @@ func TestParse_v3AIClassification(t *testing.T) {
 		}
 	}
 }
+
+func Test_parseComponents_pluginLists(t *testing.T) {
+	plugins := map[string]interface{}{
+		"plugins": []interface{}{
+			map[string]interface{}{"name": "ip-filter", "on_load_error": "exit"},
+			map[string]interface{}{"name": "custom", "on_load_error": "unknown"},
+			map[string]interface{}{"on_load_error": "passthrough"},
+			map[string]interface{}{"name": "", "on_load_error": "reject"},
+			"not an object",
+		},
+	}
+	c := parseComponents(config.ExtraConfig{
+		PluginHandlerNamespace:    plugins,
+		PluginModifierNamespace:   plugins,
+		PluginMiddlewareNamespace: plugins,
+	})
+
+	exit := addBit(0, PluginOnLoadErrorExit)
+	for ns, want := range map[string][]int{
+		PluginHandlerNamespace:    {addBit(addBit(0, PluginCustom), PluginServerIPFilter), 2, 1, exit},
+		PluginModifierNamespace:   {addBit(addBit(0, PluginCustom), PluginModifierIPFilter), 2, 1, exit},
+		PluginMiddlewareNamespace: {addBit(0, PluginCustom), 2, 2, exit},
+	} {
+		if have := c[ns]; !reflect.DeepEqual(have, want) {
+			t.Errorf("%s: have %v, want %v", ns, have, want)
+		}
+	}
+}
+
+func Test_parseComponents_pluginListsWithoutPlugins(t *testing.T) {
+	for name, v := range map[string]interface{}{
+		"v2 name list": map[string]interface{}{"name": []interface{}{"wildcard"}},
+		"v2 name":      map[string]interface{}{"name": "wildcard"},
+		"non object":   true,
+	} {
+		c := parseComponents(config.ExtraConfig{PluginHandlerNamespace: v, PluginModifierNamespace: v})
+		for _, ns := range []string{PluginHandlerNamespace, PluginModifierNamespace} {
+			if have, ok := c[ns]; !ok || len(have) != 0 {
+				t.Errorf("%s with a %s: have %v (present: %v), want []", ns, name, have, ok)
+			}
+		}
+	}
+}
+
+func Test_parseComponents_pluginService(t *testing.T) {
+	for v, want := range map[interface{}]int{
+		"exit":        addBit(0, PluginOnLoadErrorExit),
+		"reject":      addBit(0, PluginOnLoadErrorReject),
+		"passthrough": addBit(0, PluginOnLoadErrorPassthrough),
+		"unknown":     0,
+		nil:           0,
+	} {
+		cfg := map[string]interface{}{"folder": "./plugins/", "pattern": ".so"}
+		if v != nil {
+			cfg["on_load_default_error"] = v
+		}
+		c := parseComponents(config.ExtraConfig{PluginServiceNamespace: cfg})
+		if have := c[PluginServiceNamespace]; !reflect.DeepEqual(have, []int{want}) {
+			t.Errorf("on_load_default_error %v: have %v, want [%d]", v, have, want)
+		}
+	}
+
+	c := parseComponents(config.ExtraConfig{PluginServiceNamespace: true})
+	if have, ok := c[PluginServiceNamespace]; !ok || len(have) != 0 {
+		t.Errorf("non object: have %v (present: %v), want []", have, ok)
+	}
+}
+
+func Test_parseComponents_pluginClient(t *testing.T) {
+	c := parseComponents(config.ExtraConfig{PluginClientNamespace: map[string]interface{}{
+		"name":          "no-redirect",
+		"on_load_error": "reject",
+	}})
+	want := []int{0, addBit(0, PluginOnLoadErrorReject), addBit(0, PluginCustom)}
+	if have := c[PluginClientNamespace]; !reflect.DeepEqual(have, want) {
+		t.Errorf("removed built-in: have %v, want %v", have, want)
+	}
+
+	for name, bit := range map[string]int{
+		"http-logger": PluginClientHTTPLogger,
+		"wildcard":    PluginClientWildcard,
+		"my-plugin":   PluginCustom,
+	} {
+		c = parseComponents(config.ExtraConfig{PluginClientNamespace: map[string]interface{}{"name": name}})
+		want := []int{0, 0, addBit(0, bit)}
+		if have := c[PluginClientNamespace]; !reflect.DeepEqual(have, want) {
+			t.Errorf("%s: have %v, want %v", name, have, want)
+		}
+	}
+
+	c = parseComponents(config.ExtraConfig{PluginClientNamespace: map[string]interface{}{}})
+	if have, ok := c[PluginClientNamespace]; ok {
+		t.Errorf("without a name: have %v, want no component", have)
+	}
+}
+
+// TestPluginBits_retired guards against a built-in plugin taking the bit of a
+// plugin KrakenD 3.0 removed, which payloads from older gateways still carry,
+// or, in plugin/http-client, a bit with the number of a v2 id.
+func TestPluginBits_retired(t *testing.T) {
+	for ns, tc := range map[string]struct {
+		builtins map[string]int
+		retired  []int
+	}{
+		PluginHandlerNamespace:  {serverPlugins, []int{PluginCustom, 1, 2, 4, 6}},
+		PluginModifierNamespace: {modifierPlugins, []int{PluginCustom, 1, 2}},
+		PluginClientNamespace:   {clientPlugins, []int{PluginCustom, 1, 3, 4}},
+	} {
+		for name, bit := range tc.builtins {
+			for _, r := range tc.retired {
+				if bit == r {
+					t.Errorf("%s: %s uses the reserved bit %d", ns, name, bit)
+				}
+			}
+		}
+	}
+}

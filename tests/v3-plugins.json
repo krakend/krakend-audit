@@ -1,0 +1,115 @@
+{
+  "$schema": "https://www.krakend.io/schema/v3.0/krakend.json",
+  "version": 4,
+  "name": "v3 plugins",
+  "port": 8080,
+  "extra_config": {
+    "plugin": {
+      "pattern": ".so",
+      "folder": "./plugins/",
+      "on_load_default_error": "reject"
+    },
+    "plugin/http-server": {
+      "plugins": [
+        {
+          "name": "wildcard",
+          "on_load_error": "exit"
+        },
+        {
+          "name": "geoip"
+        },
+        {
+          "name": "url-rewrite"
+        },
+        {
+          "name": "ip-filter",
+          "on_load_error": "passthrough"
+        },
+        {
+          "name": "jwk-aggregator"
+        },
+        {
+          "name": "my-auth",
+          "config": {
+            "realm": "internal"
+          },
+          "on_load_error": "reject"
+        },
+        {
+          "name": "basic-auth"
+        },
+        {
+          "name": "redis-ratelimit"
+        }
+      ]
+    }
+  },
+  "endpoints": [
+    {
+      "endpoint": "/v3/plugins",
+      "extra_config": {
+        "plugin/req-resp-modifier": {
+          "plugins": [
+            {
+              "name": "ip-filter"
+            },
+            {
+              "name": "my-modifier",
+              "on_load_error": "passthrough"
+            }
+          ]
+        },
+        "plugin/middleware": {
+          "plugins": [
+            {
+              "name": "my-middleware",
+              "on_load_error": "exit"
+            },
+            {
+              "name": "other-middleware"
+            }
+          ]
+        }
+      },
+      "backend": [
+        {
+          "host": [
+            "http://backend:8080"
+          ],
+          "url_pattern": "/plugins",
+          "extra_config": {
+            "plugin/http-client": {
+              "name": "my-client",
+              "on_load_error": "reject"
+            },
+            "plugin/req-resp-modifier": {
+              "plugins": [
+                {
+                  "name": "content-replacer"
+                }
+              ]
+            },
+            "plugin/middleware": {
+              "plugins": [
+                {
+                  "name": "my-middleware"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "host": [
+            "http://backend:8080"
+          ],
+          "url_pattern": "/no-redirect",
+          "extra_config": {
+            "plugin/http-client": {
+              "name": "no-redirect"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
