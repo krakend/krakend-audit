@@ -164,6 +164,7 @@ func parseEndpoints(es []*config.EndpointConfig) []Endpoint {
 			}
 		}
 
+		flags, nonAIBackends := endpointFlags(e)
 		endpoint := Endpoint{
 			Details: []int{
 				parseEncoding(e.OutputEncoding),
@@ -172,7 +173,8 @@ func parseEndpoints(es []*config.EndpointConfig) []Endpoint {
 				int(e.Timeout / time.Millisecond),
 				wildcards,
 				numUnsafeMethods,
-				aiEndpointFlags(e), // EndpointSlotFlags
+				flags,         // EndpointSlotFlags
+				nonAIBackends, // EndpointSlotNonAIBackends
 			},
 			Backends:   parseBackends(e.Backend, 0),
 			Components: parseComponents(e.ExtraConfig),
@@ -183,33 +185,41 @@ func parseEndpoints(es []*config.EndpointConfig) []Endpoint {
 	return endpoints
 }
 
-// aiEndpointFlags classifies a root endpoint as AI or normal and returns its
-// EndpointFlag* bits. An endpoint is AI when its extra_config, the
-// extra_config of any of its backends, or the extra_config of any backend of
-// a workflow nested at any depth under them has a namespace starting with
-// "ai/". The prefix, not a list of namespaces, makes new AI components count
-// without a change here.
+// endpointFlags classifies a root endpoint as AI or normal and returns its
+// EndpointFlag* bits and its EndpointSlotNonAIBackends count. An endpoint is
+// AI when its extra_config, the extra_config of any of its backends, or the
+// extra_config of any backend of a workflow nested at any depth under them has
+// a namespace starting with "ai/". The prefix, not a list of namespaces, makes
+// new AI components count without a change here.
 //
 // This is the rule the gateway applies when an AI-only license checks the
 // endpoints at startup: change both together, or the telemetry and the
 // gateway logs will disagree.
-func aiEndpointFlags(e *config.EndpointConfig) int {
-	flags := 0
+func endpointFlags(e *config.EndpointConfig) (flags, nonAIBackends int) {
+	s := endpointScan{}
 	if hasAINamespace(e.ExtraConfig) {
-		flags = addBit(flags, EndpointFlagAIOnEndpoint)
+		s.flags = addBit(s.flags, EndpointFlagAIOnEndpoint)
+	}
+	if luaCallsHTTP(e.ExtraConfig, luarouter.Namespace, luaproxy.ProxyNamespace) {
+		s.flags = addBit(s.flags, EndpointFlagLuaHTTPResponse)
 	}
 	for _, b := range e.Backend {
-		if hasAINamespace(b.ExtraConfig) {
-			flags = addBit(flags, EndpointFlagAIOnBackend)
-		}
-		if workflowHasAI(b.ExtraConfig) {
-			flags = addBit(flags, EndpointFlagAIInWorkflow)
-		}
+		s.backend(b.ExtraConfig, EndpointFlagAIOnBackend)
 	}
-	if flags != 0 {
-		flags = addBit(flags, EndpointFlagAI)
+
+	onEndpoint := addBit(0, EndpointFlagAIOnEndpoint)
+	onBackends := addBit(addBit(0, EndpointFlagAIOnBackend), EndpointFlagAIInWorkflow)
+	if s.flags&(onEndpoint|onBackends) == 0 {
+		return s.flags, s.nonAIBackends
 	}
-	return flags
+	s.flags = addBit(s.flags, EndpointFlagAI)
+	if _, mcp := e.ExtraConfig["ai/mcp"]; !mcp && !s.llmOrRouter {
+		s.flags = addBit(s.flags, EndpointFlagAICheapOnly)
+	}
+	if s.conditional && s.flags&onBackends != 0 && s.nonAIBackends > 0 {
+		s.flags = addBit(s.flags, EndpointFlagConditionalMixed)
+	}
+	return s.flags, s.nonAIBackends
 }
 
 func hasAINamespace(extra map[string]interface{}) bool {
@@ -221,31 +231,79 @@ func hasAINamespace(extra map[string]interface{}) bool {
 	return false
 }
 
-// workflowHasAI reports whether a backend of the workflow in the backend
-// extra_config received, or of a workflow nested under it, has an ai/*
-// namespace. Lura doesn't parse workflows, so it walks the raw maps and skips
-// any value that doesn't have the expected type. The extra_config of the
-// workflow itself is not checked, like in the gateway rule.
-func workflowHasAI(extra map[string]interface{}) bool {
+// endpointScan collects what endpointFlags finds in the backends of a root
+// endpoint and of the workflows nested under them.
+type endpointScan struct {
+	flags         int
+	nonAIBackends int
+	llmOrRouter   bool // ai/llm or ai/router in a backend
+	conditional   bool // backend/conditional in a backend
+}
+
+// backend records the extra_config of a backend, setting aiBit when it has an
+// ai/* namespace, and walks the backends of its workflow. Lura doesn't parse
+// workflows, so it walks the raw maps and skips any value that doesn't have
+// the expected type. The ai/* namespaces in the extra_config of the workflow
+// itself are not checked, like in the gateway rule.
+func (s *endpointScan) backend(extra map[string]interface{}, aiBit int) {
+	ai := hasAINamespace(extra)
+	if ai {
+		s.flags = addBit(s.flags, aiBit)
+	}
+	_, llm := extra["ai/llm"]
+	_, aiRouter := extra["ai/router"]
+	s.llmOrRouter = s.llmOrRouter || llm || aiRouter
+	if _, ok := extra["backend/conditional"]; ok {
+		s.conditional = true
+	}
+	if _, ok := extra[PluginClientNamespace]; ok {
+		s.flags = addBit(s.flags, EndpointFlagHTTPClientPlugin)
+	}
+	if luaCallsHTTP(extra, luaproxy.BackendNamespace) {
+		s.flags = addBit(s.flags, EndpointFlagLuaHTTPResponse)
+	}
+
 	workflow, ok := extra["workflow"].(map[string]interface{})
 	if !ok {
-		return false
+		if !ai {
+			s.nonAIBackends++
+		}
+		return
 	}
-	backends, ok := workflow["backend"].([]interface{})
-	if !ok {
-		return false
+	// The backend holding the workflow makes no call of its own: its
+	// url_pattern only declares the variables of the workflow, whose backends
+	// are the ones called.
+	workflowExtra, _ := workflow["extra_config"].(map[string]interface{})
+	if luaCallsHTTP(workflowExtra, luaproxy.ProxyNamespace) {
+		s.flags = addBit(s.flags, EndpointFlagLuaHTTPResponse)
 	}
+	backends, _ := workflow["backend"].([]interface{})
 	for _, b := range backends {
 		backend, ok := b.(map[string]interface{})
 		if !ok {
 			continue
 		}
-		backendExtra, ok := backend["extra_config"].(map[string]interface{})
+		// a backend without an extra_config object is still a backend
+		backendExtra, _ := backend["extra_config"].(map[string]interface{})
+		s.backend(backendExtra, EndpointFlagAIInWorkflow)
+	}
+}
+
+// luaCallsHTTP reports whether the pre or post script of a Lua component of
+// extra, under any of the namespaces received, contains http_response, the
+// Lua helper that calls any URL. This is a fixed substring test and the script
+// is never captured. The files listed in sources are not read, so a call made
+// from them is not seen.
+func luaCallsHTTP(extra map[string]interface{}, namespaces ...string) bool {
+	for _, ns := range namespaces {
+		cfg, ok := extra[ns].(map[string]interface{})
 		if !ok {
 			continue
 		}
-		if hasAINamespace(backendExtra) || workflowHasAI(backendExtra) {
-			return true
+		for _, k := range []string{"pre", "post"} {
+			if script, ok := cfg[k].(string); ok && strings.Contains(script, "http_response") {
+				return true
+			}
 		}
 	}
 	return false
@@ -1032,9 +1090,10 @@ func parseLua(cfg map[string]interface{}) []int {
 
 // parseMCPServers returns the ai/mcp component of a servers list: the number
 // of servers and tools, the number of servers using each option, and the
-// number of tools with a workflow and of backends in those workflows.
+// number of tools with a workflow, of backends in those workflows and of those
+// backends without an ai/* namespace.
 func parseMCPServers(servers []interface{}) []int {
-	res := make([]int, 8)
+	res := make([]int, 9)
 	for _, server := range servers {
 		server, ok := server.(map[string]interface{})
 		if !ok {
@@ -1044,9 +1103,10 @@ func parseMCPServers(servers []interface{}) []int {
 
 		if tools, ok := server["tools"].([]interface{}); ok {
 			res[1] += len(tools)
-			workflows, backends := countMCPToolWorkflows(tools)
+			workflows, backends, nonAIBackends := countMCPToolWorkflows(tools)
 			res[AiMCPSlotToolWorkflows] += workflows
 			res[AiMCPSlotToolWorkflowBackends] += backends
+			res[AiMCPSlotToolWorkflowNonAIBackends] += nonAIBackends
 		}
 		if v, ok := server["stateless"].(bool); ok && v {
 			res[AiMCPSlotStateless]++
@@ -1066,9 +1126,11 @@ func parseMCPServers(servers []interface{}) []int {
 	return res
 }
 
-// countMCPToolWorkflows returns how many tools declare a workflow and how many
-// backends those workflows have, nested workflows included.
-func countMCPToolWorkflows(tools []interface{}) (workflows, backends int) {
+// countMCPToolWorkflows returns how many tools declare a workflow, how many
+// backends those workflows have, nested workflows included, and how many of
+// those backends have no ai/* namespace and hold no workflow (see
+// EndpointSlotNonAIBackends).
+func countMCPToolWorkflows(tools []interface{}) (workflows, backends, nonAIBackends int) {
 	for _, tool := range tools {
 		tool, ok := tool.(map[string]interface{})
 		if !ok {
@@ -1083,12 +1145,21 @@ func countMCPToolWorkflows(tools []interface{}) (workflows, backends int) {
 			continue
 		}
 		workflows++
-		walkBackends(workflow.Backends, func(Backend) bool {
+		walkBackends(workflow.Backends, func(b Backend) bool {
 			backends++
+			if _, holds := b.Components["workflow"]; holds {
+				return true
+			}
+			for ns := range b.Components {
+				if strings.HasPrefix(ns, "ai/") {
+					return true
+				}
+			}
+			nonAIBackends++
 			return true
 		})
 	}
-	return workflows, backends
+	return workflows, backends, nonAIBackends
 }
 
 // parseLLM returns the ai/llm component: the vendor bit, whether the first

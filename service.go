@@ -139,10 +139,13 @@ const (
 )
 
 // Slots of the ai/mcp component counting the tools that declare a workflow
-// and the backends in those workflows, nested workflows included.
+// and the backends in those workflows, nested workflows included. The last
+// one counts the backends of those workflows without an ai/* namespace, like
+// EndpointSlotNonAIBackends does: a backend holding a workflow is not counted.
 const (
-	AiMCPSlotToolWorkflows        = 6
-	AiMCPSlotToolWorkflowBackends = 7
+	AiMCPSlotToolWorkflows             = 6
+	AiMCPSlotToolWorkflowBackends      = 7
+	AiMCPSlotToolWorkflowNonAIBackends = 8
 )
 
 // Slots of the Details of a workflow (Backend.Workflow). Whether it calls its
@@ -194,15 +197,37 @@ const (
 const EndpointSlotFlags = 6
 
 // Bits of the EndpointSlotFlags slot. EndpointFlagAI is set when any of the
-// other three is: the endpoint is an AI endpoint, as the gateway classifies it
-// for AI-only licenses. The other bits say where an ai/* namespace was found,
-// and more than one can be set.
+// next three is: the endpoint is an AI endpoint, as the gateway classifies it
+// for AI-only licenses. Those three say where an ai/* namespace was found, and
+// more than one can be set. Bits 4 to 7 point at the ways around that
+// classification, and are not in payloads of the versions without them. "Any
+// backend" includes the backends of nested workflows at any depth.
 const (
 	EndpointFlagAI           = iota
 	EndpointFlagAIOnEndpoint // in the extra_config of the endpoint
 	EndpointFlagAIOnBackend  // in the extra_config of a backend of the endpoint
 	EndpointFlagAIInWorkflow // in the extra_config of a backend of a workflow, at any depth
+	// EndpointFlagAICheapOnly is set on an AI endpoint without ai/llm or
+	// ai/router on any backend and without ai/mcp on the endpoint: only
+	// components like ai/semantic-cache, ai/prompt-guard or ai/governance.
+	EndpointFlagAICheapOnly
+	// EndpointFlagConditionalMixed is set when any backend has
+	// backend/conditional, a backend has an ai/* namespace, and the
+	// EndpointSlotNonAIBackends count is above 0.
+	EndpointFlagConditionalMixed
+	// EndpointFlagLuaHTTPResponse is set when a Lua pre or post script of the
+	// endpoint, of any backend or of any workflow contains http_response.
+	EndpointFlagLuaHTTPResponse
+	// EndpointFlagHTTPClientPlugin is set when any backend has
+	// plugin/http-client.
+	EndpointFlagHTTPClientPlugin
 )
+
+// EndpointSlotNonAIBackends is the slot of Endpoint.Details with the number of
+// backends without an ai/* namespace. A backend holding a workflow makes no
+// call of its own, so it is not counted: the backends of its workflow are, at
+// any depth. Payloads of the versions without it have 7 slots or fewer.
+const EndpointSlotNonAIBackends = 7
 
 const (
 	EncodingNOOP = iota
