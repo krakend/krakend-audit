@@ -1,0 +1,158 @@
+{
+  "$schema": "https://www.krakend.io/schema/v3.0/krakend.json",
+  "version": 4,
+  "port": 8080,
+  "endpoints": [
+    {
+      "endpoint": "/ai/clean",
+      "method": "POST",
+      "backend": [
+        {
+          "host": ["http://localhost:8000"],
+          "url_pattern": "/chat",
+          "extra_config": {
+            "ai/llm": {
+              "provider": "fast-chat"
+            }
+          }
+        }
+      ],
+      "extra_config": {
+        "ai/prompt-guard": {
+          "guards": []
+        }
+      }
+    },
+    {
+      "endpoint": "/loophole/non-ai-backends",
+      "method": "POST",
+      "backend": [
+        {
+          "host": ["http://localhost:8000"],
+          "url_pattern": "/chat",
+          "extra_config": {
+            "ai/llm": {
+              "provider": "fast-chat"
+            }
+          }
+        },
+        {
+          "host": ["http://localhost:8000"],
+          "url_pattern": "/users"
+        },
+        {
+          "host": ["http://localhost:8000"],
+          "url_pattern": "/__workflow/orders",
+          "extra_config": {
+            "workflow": {
+              "endpoint": "/orders",
+              "backend": [
+                {
+                  "host": ["http://localhost:8000"],
+                  "url_pattern": "/orders"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "endpoint": "/loophole/cheap-ai",
+      "method": "POST",
+      "backend": [
+        {
+          "host": ["http://localhost:8000"],
+          "url_pattern": "/users",
+          "extra_config": {
+            "ai/prompt-guard": {
+              "guards": []
+            }
+          }
+        }
+      ],
+      "extra_config": {
+        "ai/semantic-cache": {}
+      }
+    },
+    {
+      "endpoint": "/loophole/conditional",
+      "method": "POST",
+      "input_headers": ["X-Route"],
+      "backend": [
+        {
+          "host": ["http://localhost:8000"],
+          "url_pattern": "/chat",
+          "extra_config": {
+            "backend/conditional": {
+              "strategy": "header",
+              "name": "X-Route",
+              "value": "ai"
+            },
+            "ai/llm": {
+              "provider": "fast-chat"
+            }
+          }
+        },
+        {
+          "host": ["http://localhost:8000"],
+          "url_pattern": "/users",
+          "extra_config": {
+            "backend/conditional": {
+              "strategy": "fallback"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "endpoint": "/loophole/lua",
+      "method": "POST",
+      "backend": [
+        {
+          "host": ["http://localhost:8000"],
+          "url_pattern": "/__workflow/chat",
+          "extra_config": {
+            "workflow": {
+              "endpoint": "/chat",
+              "backend": [
+                {
+                  "host": ["http://localhost:8000"],
+                  "url_pattern": "/chat",
+                  "extra_config": {
+                    "ai/llm": {
+                      "provider": "fast-chat"
+                    }
+                  }
+                }
+              ],
+              "extra_config": {
+                "modifier/lua-proxy": {
+                  "pre": "local r = http_response.new('http://localhost:8000/users', 'GET')"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "endpoint": "/loophole/http-client-plugin",
+      "method": "POST",
+      "backend": [
+        {
+          "host": ["http://localhost:8000"],
+          "url_pattern": "/chat",
+          "extra_config": {
+            "ai/llm": {
+              "provider": "fast-chat"
+            },
+            "plugin/http-client": {
+              "name": "my-client"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

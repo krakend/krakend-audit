@@ -71,8 +71,8 @@ func TestParse(t *testing.T) {
 		t.Errorf("unexpected router component. have: %v, want: [%d]", r, 1<<(RouterHideVersionHeader+1)-1)
 	}
 
-	if len(result.Endpoints[0].Details) != 7 {
-		t.Errorf("unexpected number of endpoint details. have: %d, want: 7", len(result.Endpoints[0].Details))
+	if len(result.Endpoints[0].Details) != 8 {
+		t.Errorf("unexpected number of endpoint details. have: %d, want: 8", len(result.Endpoints[0].Details))
 		return
 	}
 
@@ -263,18 +263,26 @@ func Test_countMCPToolWorkflows(t *testing.T) {
 		{"name": "without-workflow"},
 		{"name": "flat", "workflow": {"backend": [{}, {}]}},
 		{"name": "nested", "workflow": {"backend": [{"extra_config": {"workflow": {"backend": [{}]}}}]}},
+		{"name": "ai", "workflow": {"backend": [{"extra_config": {"ai/llm": {}}}, {"extra_config": {"qos/http-cache": {}}}]}},
 		{"name": "broken", "workflow": {"backend": [{}, {"allow": "not a list"}]}}
 	]`), &tools); err != nil {
 		t.Fatal(err)
 	}
 
-	workflows, backends := countMCPToolWorkflows(tools)
-	if workflows != 2 || backends != 4 {
-		t.Errorf("have %d workflows and %d backends, want 2 and 4", workflows, backends)
+	// the backend holding the nested workflow and the ai/llm one are not
+	// counted as non-AI backends
+	workflows, backends, nonAI := countMCPToolWorkflows(tools)
+	if workflows != 3 || backends != 6 || nonAI != 4 {
+		t.Errorf("have %d workflows, %d backends and %d non-AI backends, want 3, 6 and 4", workflows, backends, nonAI)
 	}
 }
 
-func Test_aiEndpointFlags(t *testing.T) {
+// aiClassificationBits masks the EndpointFlag* bits of the AI classification,
+// for the tests that leave the other bits to Test_endpointFlags_loopholes.
+var aiClassificationBits = addBit(0, EndpointFlagAI) | addBit(0, EndpointFlagAIOnEndpoint) |
+	addBit(0, EndpointFlagAIOnBackend) | addBit(0, EndpointFlagAIInWorkflow)
+
+func Test_endpointFlags_aiClassification(t *testing.T) {
 	ai := map[string]interface{}{}
 	workflow := func(backendExtras ...map[string]interface{}) map[string]interface{} {
 		backends := make([]interface{}, len(backendExtras))
@@ -366,8 +374,8 @@ func Test_aiEndpointFlags(t *testing.T) {
 			for _, extra := range tc.backends {
 				e.Backend = append(e.Backend, &config.Backend{URLPattern: "/foo", ExtraConfig: extra})
 			}
-			if got := aiEndpointFlags(e); got != tc.want {
-				t.Errorf("have %b, want %b", got, tc.want)
+			if got, _ := endpointFlags(e); got&aiClassificationBits != tc.want {
+				t.Errorf("have %b, want %b", got&aiClassificationBits, tc.want)
 			}
 		})
 	}
@@ -400,8 +408,224 @@ func TestParse_v3AIClassification(t *testing.T) {
 			t.Errorf("unexpected endpoint %s", e.Endpoint)
 			continue
 		}
-		if got := s.Endpoints[i].Details[EndpointSlotFlags]; got != w {
+		if got := s.Endpoints[i].Details[EndpointSlotFlags] & aiClassificationBits; got != w {
 			t.Errorf("%s: have flags %b, want %b", e.Endpoint, got, w)
+		}
+	}
+}
+
+// flagBits returns the bitset with the bits received set.
+func flagBits(bits ...int) int {
+	res := 0
+	for _, b := range bits {
+		res = addBit(res, b)
+	}
+	return res
+}
+
+func Test_endpointFlags_loopholes(t *testing.T) {
+	obj := map[string]interface{}{}
+	lua := func(script string) map[string]interface{} {
+		return map[string]interface{}{"pre": "local x = 1", "post": script}
+	}
+	workflow := func(extra map[string]interface{}, backends ...interface{}) map[string]interface{} {
+		return map[string]interface{}{"endpoint": "/wf", "backend": backends, "extra_config": extra}
+	}
+	backend := func(extra map[string]interface{}) map[string]interface{} {
+		return map[string]interface{}{"url_pattern": "/foo", "extra_config": extra}
+	}
+	call := "local r = http_response.new('http://example.com', 'GET')"
+	cheapOnEndpoint := flagBits(EndpointFlagAI, EndpointFlagAIOnEndpoint, EndpointFlagAICheapOnly)
+
+	for _, tc := range []struct {
+		name      string
+		extra     config.ExtraConfig
+		backends  []config.ExtraConfig
+		wantFlags int
+		wantNonAI int
+	}{
+		{name: "no backends"},
+		{name: "plain backends", backends: []config.ExtraConfig{nil, {"qos/http-cache": obj}}, wantNonAI: 2},
+		{
+			name:      "llm on a backend",
+			backends:  []config.ExtraConfig{{"ai/llm": obj}, nil},
+			wantFlags: flagBits(EndpointFlagAI, EndpointFlagAIOnBackend),
+			wantNonAI: 1,
+		},
+		{
+			name:      "holding backends are not counted",
+			backends:  []config.ExtraConfig{{"workflow": workflow(nil, backend(nil), backend(map[string]interface{}{"workflow": workflow(nil, backend(nil))}))}},
+			wantNonAI: 2,
+		},
+		{
+			name:      "a workflow that is not an object is not a workflow",
+			backends:  []config.ExtraConfig{{"workflow": "/wf"}},
+			wantNonAI: 1,
+		},
+		{
+			name: "malformed workflow backends",
+			backends: []config.ExtraConfig{{"workflow": workflow(nil,
+				"not an object",
+				nil,
+				map[string]interface{}{"url_pattern": "/foo", "extra_config": "not an object"},
+			)}},
+			wantNonAI: 1,
+		},
+		{name: "workflow without a backend list", backends: []config.ExtraConfig{{"workflow": map[string]interface{}{"backend": "/foo"}}}},
+
+		{name: "cheap: semantic-cache on the endpoint", extra: config.ExtraConfig{"ai/semantic-cache": obj}, wantFlags: cheapOnEndpoint},
+		{name: "cheap: governance on the endpoint", extra: config.ExtraConfig{"ai/governance": obj}, wantFlags: cheapOnEndpoint},
+		{
+			name:      "cheap: prompt-guard on a dummy backend",
+			backends:  []config.ExtraConfig{{"ai/prompt-guard": obj}, nil},
+			wantFlags: flagBits(EndpointFlagAI, EndpointFlagAIOnBackend, EndpointFlagAICheapOnly),
+			wantNonAI: 1,
+		},
+		{name: "not cheap: mcp on the endpoint", extra: config.ExtraConfig{"ai/mcp": obj}, wantFlags: flagBits(EndpointFlagAI, EndpointFlagAIOnEndpoint)},
+		{
+			name:      "not cheap: router in a nested workflow",
+			extra:     config.ExtraConfig{"ai/semantic-cache": obj},
+			backends:  []config.ExtraConfig{{"workflow": workflow(nil, backend(map[string]interface{}{"workflow": workflow(nil, backend(map[string]interface{}{"ai/router": obj}))}))}},
+			wantFlags: flagBits(EndpointFlagAI, EndpointFlagAIOnEndpoint, EndpointFlagAIInWorkflow),
+		},
+		{name: "cheap: ai/llm on the endpoint is not a backend", extra: config.ExtraConfig{"ai/llm": obj}, wantFlags: cheapOnEndpoint},
+
+		{
+			name:      "conditional between an AI and a normal backend",
+			backends:  []config.ExtraConfig{{"ai/llm": obj, "backend/conditional": obj}, {"backend/conditional": obj}},
+			wantFlags: flagBits(EndpointFlagAI, EndpointFlagAIOnBackend, EndpointFlagConditionalMixed),
+			wantNonAI: 1,
+		},
+		{
+			name:      "conditional in a workflow",
+			backends:  []config.ExtraConfig{{"ai/llm": obj}, {"workflow": workflow(nil, backend(map[string]interface{}{"backend/conditional": obj}))}},
+			wantFlags: flagBits(EndpointFlagAI, EndpointFlagAIOnBackend, EndpointFlagConditionalMixed),
+			wantNonAI: 1,
+		},
+		{
+			name:      "conditional between AI backends",
+			backends:  []config.ExtraConfig{{"ai/llm": obj, "backend/conditional": obj}, {"ai/router": obj, "backend/conditional": obj}},
+			wantFlags: flagBits(EndpointFlagAI, EndpointFlagAIOnBackend),
+		},
+		{
+			name:      "conditional between normal backends of an AI endpoint",
+			extra:     config.ExtraConfig{"ai/mcp": obj},
+			backends:  []config.ExtraConfig{{"backend/conditional": obj}, {"backend/conditional": obj}},
+			wantFlags: flagBits(EndpointFlagAI, EndpointFlagAIOnEndpoint),
+			wantNonAI: 2,
+		},
+		{
+			name:      "mixed backends without conditional",
+			backends:  []config.ExtraConfig{{"ai/llm": obj}, nil},
+			wantFlags: flagBits(EndpointFlagAI, EndpointFlagAIOnBackend),
+			wantNonAI: 1,
+		},
+
+		{name: "lua-endpoint on the endpoint", extra: config.ExtraConfig{"modifier/lua-endpoint": lua(call)}, wantFlags: flagBits(EndpointFlagLuaHTTPResponse)},
+		{
+			name:      "lua-proxy pre on the endpoint",
+			extra:     config.ExtraConfig{"modifier/lua-proxy": map[string]interface{}{"pre": call}},
+			wantFlags: flagBits(EndpointFlagLuaHTTPResponse),
+		},
+		{
+			name:      "lua-backend on a backend",
+			backends:  []config.ExtraConfig{{"modifier/lua-backend": lua(call)}},
+			wantFlags: flagBits(EndpointFlagLuaHTTPResponse),
+			wantNonAI: 1,
+		},
+		{
+			name:      "lua-proxy on a nested workflow",
+			backends:  []config.ExtraConfig{{"workflow": workflow(nil, backend(map[string]interface{}{"workflow": workflow(map[string]interface{}{"modifier/lua-proxy": lua(call)})}))}},
+			wantFlags: flagBits(EndpointFlagLuaHTTPResponse),
+		},
+		{
+			name:      "lua-backend on a workflow backend",
+			backends:  []config.ExtraConfig{{"workflow": workflow(nil, backend(map[string]interface{}{"modifier/lua-backend": lua(call)}))}},
+			wantFlags: flagBits(EndpointFlagLuaHTTPResponse),
+			wantNonAI: 1,
+		},
+		{
+			name: "lua without http_response, or out of its scope",
+			extra: config.ExtraConfig{
+				"modifier/lua-endpoint": lua("print('http_request')"),
+				"modifier/lua-backend":  lua(call),
+				"modifier/lua-proxy":    map[string]interface{}{"pre": 1, "sources": []interface{}{"http_response.lua"}},
+			},
+			backends: []config.ExtraConfig{
+				{"modifier/lua-proxy": lua(call), "modifier/lua-endpoint": lua(call)},
+				{"modifier/lua-backend": call},
+			},
+			wantNonAI: 2,
+		},
+
+		{
+			name:      "http-client plugin on a backend",
+			backends:  []config.ExtraConfig{{PluginClientNamespace: obj}},
+			wantFlags: flagBits(EndpointFlagHTTPClientPlugin),
+			wantNonAI: 1,
+		},
+		{
+			name:      "http-client plugin in a workflow",
+			backends:  []config.ExtraConfig{{"ai/llm": obj}, {"workflow": workflow(nil, backend(map[string]interface{}{PluginClientNamespace: obj}))}},
+			wantFlags: flagBits(EndpointFlagAI, EndpointFlagAIOnBackend, EndpointFlagHTTPClientPlugin),
+			wantNonAI: 1,
+		},
+		{name: "http-client plugin on the endpoint is not a backend", extra: config.ExtraConfig{PluginClientNamespace: obj}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := &config.EndpointConfig{Endpoint: "/foo", ExtraConfig: tc.extra}
+			for _, extra := range tc.backends {
+				e.Backend = append(e.Backend, &config.Backend{URLPattern: "/foo", ExtraConfig: extra})
+			}
+			flags, nonAI := endpointFlags(e)
+			if flags != tc.wantFlags {
+				t.Errorf("flags: have %b, want %b", flags, tc.wantFlags)
+			}
+			if nonAI != tc.wantNonAI {
+				t.Errorf("non-AI backends: have %d, want %d", nonAI, tc.wantNonAI)
+			}
+		})
+	}
+}
+
+// TestParse_v3AILoopholes checks the EndpointSlotFlags and
+// EndpointSlotNonAIBackends slots of each endpoint of
+// tests/v3-ai-loopholes.json: one per signal and an AI endpoint without any.
+func TestParse_v3AILoopholes(t *testing.T) {
+	cfg, err := parseV3Fixture("./tests/v3-ai-loopholes.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	onBackend := flagBits(EndpointFlagAI, EndpointFlagAIOnBackend)
+	want := map[string][2]int{
+		"/ai/clean":                    {onBackend | flagBits(EndpointFlagAIOnEndpoint), 0},
+		"/loophole/non-ai-backends":    {onBackend, 2},
+		"/loophole/cheap-ai":           {onBackend | flagBits(EndpointFlagAIOnEndpoint, EndpointFlagAICheapOnly), 0},
+		"/loophole/conditional":        {onBackend | flagBits(EndpointFlagConditionalMixed), 1},
+		"/loophole/lua":                {flagBits(EndpointFlagAI, EndpointFlagAIInWorkflow, EndpointFlagLuaHTTPResponse), 0},
+		"/loophole/http-client-plugin": {onBackend | flagBits(EndpointFlagHTTPClientPlugin), 0},
+	}
+
+	s := Parse(&cfg)
+	if len(s.Endpoints) != len(want) {
+		t.Fatalf("have %d endpoints, want %d", len(s.Endpoints), len(want))
+	}
+	for i, e := range cfg.Endpoints {
+		w, ok := want[e.Endpoint]
+		if !ok {
+			t.Errorf("unexpected endpoint %s", e.Endpoint)
+			continue
+		}
+		d := s.Endpoints[i].Details
+		if len(d) != EndpointSlotNonAIBackends+1 {
+			t.Errorf("%s: have %d details, want %d", e.Endpoint, len(d), EndpointSlotNonAIBackends+1)
+			continue
+		}
+		if d[EndpointSlotFlags] != w[0] {
+			t.Errorf("%s: have flags %b, want %b", e.Endpoint, d[EndpointSlotFlags], w[0])
+		}
+		if d[EndpointSlotNonAIBackends] != w[1] {
+			t.Errorf("%s: have %d non-AI backends, want %d", e.Endpoint, d[EndpointSlotNonAIBackends], w[1])
 		}
 	}
 }
