@@ -391,17 +391,18 @@ const (
 	AuthJoseJWKURL             = iota // jwk_url is set
 	AuthJoseJWKLocalPath              // jwk_local_path is set
 	AuthJoseDisableJWKSecurity        // disable_jwk_security is true
+	AuthJoseSecretURL                 // secret_url is set: jwk_local_path is an encrypted file
 )
 
 // AuthJoseSlotAlg is the slot of auth/validator and auth/signer with their
 // alg, see AuthJoseAlgs.
 const AuthJoseSlotAlg = 1
 
-// Bits of slot 0 of the endpoint auth/validator. Bits 0 to 2 are the
+// Bits of slot 0 of the endpoint auth/validator. Bits 0 to 3 are the
 // AuthJose* ones. The service auth/validator only holds
-// shared_cache_duration, which is sensitive, so it is noted as present only.
+// shared_cache_duration, which is sensitive, so Parse notes it as present only.
 const (
-	AuthValidatorCache                        = iota + 3 // cache is true
+	AuthValidatorCache                        = iota + 4 // cache is true
 	AuthValidatorOperationDebug                          // operation_debug is true
 	AuthValidatorRolesKeyIsNested                        // roles_key_is_nested is true
 	AuthValidatorPropagateClaimsPreserveArray            // propagate_claims_preserve_array is true
@@ -431,8 +432,8 @@ const (
 )
 
 // AuthSignerFull is the bit of slot 0 of auth/signer set when full is true.
-// Bits 0 to 2 are the AuthJose* ones.
-const AuthSignerFull = 3
+// Bits 0 to 3 are the AuthJose* ones.
+const AuthSignerFull = 4
 
 // AuthSignerSlotKeysToSign is the slot of auth/signer with the number of
 // keys_to_sign. Slot 1 is AuthJoseSlotAlg.

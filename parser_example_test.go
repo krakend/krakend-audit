@@ -61,7 +61,7 @@ func ExampleParse() {
 	//       ],
 	//       "c": {
 	//         "auth/validator": [
-	//           265,
+	//           529,
 	//           5,
 	//           0,
 	//           0,
@@ -1352,7 +1352,7 @@ func ExampleParse_v3Auth() {
 	//       ],
 	//       "c": {
 	//         "auth/validator": [
-	//           1017,
+	//           2033,
 	//           8,
 	//           600000,
 	//           3,
@@ -1470,7 +1470,7 @@ func ExampleParse_v3Auth() {
 	//           1
 	//         ],
 	//         "auth/signer": [
-	//           14,
+	//           22,
 	//           5,
 	//           2
 	//         ]

@@ -91,11 +91,18 @@ func Parse(cfg *config.ServiceConfig) Service { // skipcq: GO-R1005
 		d[ServiceSlotClientTLS], d[ServiceSlotClientTLSMinVersion] = clientTLSBits(cfg.ClientTLS)
 	}
 
+	components := parseComponents(cfg.ExtraConfig)
+	if _, ok := components[jose.ValidatorNamespace]; ok {
+		// the service auth/validator only holds shared_cache_duration, which
+		// is sensitive
+		components[jose.ValidatorNamespace] = []int{}
+	}
+
 	return Service{
 		Details:    d,
 		Agents:     parseAsyncAgents(cfg.AsyncAgents),
 		Endpoints:  parseEndpoints(cfg.Endpoints),
-		Components: parseComponents(cfg.ExtraConfig),
+		Components: components,
 	}
 }
 
@@ -472,11 +479,6 @@ func parseComponents(cfg config.ExtraConfig) Component { // skipcq: GO-R1005
 		case jose.ValidatorNamespace:
 			cfg, ok := v.(map[string]interface{})
 			if !ok {
-				components[c] = []int{}
-				continue
-			}
-			if _, ok := cfg["shared_cache_duration"]; ok {
-				// the service one only holds this sensitive field
 				components[c] = []int{}
 				continue
 			}
@@ -1303,7 +1305,7 @@ func parseAPIKeys(cfg map[string]interface{}) []int {
 	if nonEmpty(cfg["propagate_role"]) {
 		res[0] = addBit(res[0], AuthAPIKeysPropagateRole)
 	}
-	if f, ok := cfg["client_max_rate"].(float64); ok && f > 0 {
+	if f, ok := number(cfg["client_max_rate"]); ok && f > 0 {
 		res[0] = addBit(res[0], AuthAPIKeysClientMaxRate)
 	}
 	if s, ok := cfg["hash"].(string); ok {
@@ -1343,7 +1345,7 @@ func parseValidator(cfg map[string]interface{}) []int {
 		}
 	}
 	// cache_duration is an integer of seconds
-	if f, ok := cfg["cache_duration"].(float64); ok && f > 0 {
+	if f, ok := number(cfg["cache_duration"]); ok && f > 0 {
 		res[AuthValidatorSlotCacheDuration] = int(f * 1000)
 	}
 	if s, ok := cfg["key_identify_strategy"].(string); ok {
@@ -1370,10 +1372,27 @@ func parseJose(cfg map[string]interface{}) (bits, alg int) {
 	if b, _ := cfg["disable_jwk_security"].(bool); b {
 		bits = addBit(bits, AuthJoseDisableJWKSecurity)
 	}
+	if nonEmpty(cfg["secret_url"]) {
+		bits = addBit(bits, AuthJoseSecretURL)
+	}
 	if s, ok := cfg["alg"].(string); ok {
 		alg = enumIndex(s, AuthJoseAlgs)
 	}
 	return bits, alg
+}
+
+// number returns v as a float64 when it is a number: JSON configs give a
+// float64, and YAML and TOML ones an int or an int64 for integers.
+func number(v interface{}) (float64, bool) {
+	switch n := v.(type) {
+	case float64:
+		return n, true
+	case int:
+		return float64(n), true
+	case int64:
+		return float64(n), true
+	}
+	return 0, false
 }
 
 // nonEmpty reports whether v is a non-empty string, list or object. It notes

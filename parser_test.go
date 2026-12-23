@@ -195,6 +195,9 @@ func Test_parseComponents_auth(t *testing.T) {
 			"strategy":        "query_string",
 			"identifier":      "key",
 		}, []int{flagBits(AuthAPIKeysClientMaxRate), 0, 2, 0, 3}},
+		"api-keys endpoint from YAML": {"auth/api-keys", obj{
+			"client_max_rate": 5,
+		}, []int{flagBits(AuthAPIKeysClientMaxRate), 0, 0, 0, 0}},
 		"api-keys unknown values": {"auth/api-keys", obj{
 			"hash":            "md5",
 			"strategy":        "cookie",
@@ -243,7 +246,18 @@ func Test_parseComponents_auth(t *testing.T) {
 			"audience":              list{},
 			"roles":                 "admin",
 		}, []int{0, 0, 0, 0, 0, 0, 0, 0}},
-		"validator service": {"auth/validator", obj{"shared_cache_duration": 900.0}, []int{}},
+		"validator with a stray shared_cache_duration": {"auth/validator", obj{
+			"shared_cache_duration": 900.0,
+			"disable_jwk_security":  true,
+		}, []int{flagBits(AuthJoseDisableJWKSecurity), 0, 0, 0, 0, 0, 0, 0}},
+		"validator encrypted local": {"auth/validator", obj{
+			"jwk_local_path": "./jwk.json.enc",
+			"secret_url":     "base64key://smGbjm71Nxd1Ig5FS0wj9SlbzAIrnolCz9bQQ6uAhl4=",
+			"cypher_key":     "AQEDAHj...",
+		}, []int{flagBits(AuthJoseJWKLocalPath, AuthJoseSecretURL), 0, 0, 0, 0, 0, 0, 0}},
+		"validator from YAML or TOML": {"auth/validator", obj{
+			"cache_duration": int64(900),
+		}, []int{0, 0, 900000, 0, 0, 0, 0, 0}},
 
 		"signer remote": {"auth/signer", obj{
 			"alg":          "ES384",
@@ -259,6 +273,12 @@ func Test_parseComponents_auth(t *testing.T) {
 			"disable_jwk_security": true,
 			"keys_to_sign":         list{"access_token"},
 		}, []int{flagBits(AuthJoseJWKLocalPath, AuthJoseDisableJWKSecurity), 5, 1}},
+		"signer encrypted local": {"auth/signer", obj{
+			"alg":            "RS256",
+			"jwk_local_path": "./private.json.enc",
+			"secret_url":     "awskms://keyID",
+			"cypher_key":     "AQEDAHj...",
+		}, []int{flagBits(AuthJoseJWKLocalPath, AuthJoseSecretURL), 5, 0}},
 
 		"gcp default credentials": {"auth/gcp", obj{"audience": "https://svc"}, []int{0}},
 		"gcp credentials file":    {"auth/gcp", obj{"audience": "https://svc", "credentials_file": "/gcp.json"}, []int{flagBits(AuthGCPCredentialsFile)}},
@@ -280,20 +300,44 @@ func Test_parseComponents_auth(t *testing.T) {
 		"client-credentials params":  {"auth/client-credentials", obj{"endpoint_params": obj{"audience": list{"b"}}}, []int{flagBits(AuthClientCredentialsEndpointParams)}},
 		"ntlm is only noted present": {"auth/ntlm", obj{"user": "u", "password": "p"}, []int{}},
 	} {
-		c := parseComponents(config.ExtraConfig{tc.ns: tc.cfg})
-		if have := c[tc.ns]; !reflect.DeepEqual(have, tc.want) {
-			t.Errorf("%s: have %v, want %v", name, have, tc.want)
-		}
+		t.Run(name, func(t *testing.T) {
+			c := parseComponents(config.ExtraConfig{tc.ns: tc.cfg})
+			if have := c[tc.ns]; !reflect.DeepEqual(have, tc.want) {
+				t.Errorf("have %v, want %v", have, tc.want)
+			}
+		})
 	}
 
 	for _, ns := range []string{
 		"auth/basic", "auth/api-keys", "auth/validator", "auth/signer",
 		"auth/gcp", "auth/aws-sigv4", "auth/client-credentials",
 	} {
-		c := parseComponents(config.ExtraConfig{ns: true})
-		if have, ok := c[ns]; !ok || len(have) != 0 {
-			t.Errorf("%s with a non object: have %v (present: %v), want []", ns, have, ok)
-		}
+		t.Run(ns+" non object", func(t *testing.T) {
+			c := parseComponents(config.ExtraConfig{ns: true})
+			if have, ok := c[ns]; !ok || len(have) != 0 {
+				t.Errorf("have %v (present: %v), want []", have, ok)
+			}
+		})
+	}
+}
+
+// TestParse_authValidatorScope checks that the service auth/validator is only
+// noted as present, whatever it holds, and an endpoint one is always parsed.
+func TestParse_authValidatorScope(t *testing.T) {
+	validator := map[string]interface{}{"disable_jwk_security": true}
+	s := Parse(&config.ServiceConfig{
+		ExtraConfig: config.ExtraConfig{"auth/validator": validator},
+		Endpoints: []*config.EndpointConfig{{
+			Endpoint:    "/foo",
+			ExtraConfig: config.ExtraConfig{"auth/validator": validator},
+		}},
+	})
+	if have, ok := s.Components["auth/validator"]; !ok || len(have) != 0 {
+		t.Errorf("service: have %v (present: %v), want []", have, ok)
+	}
+	want := []int{flagBits(AuthJoseDisableJWKSecurity), 0, 0, 0, 0, 0, 0, 0}
+	if have := s.Endpoints[0].Components["auth/validator"]; !reflect.DeepEqual(have, want) {
+		t.Errorf("endpoint: have %v, want %v", have, want)
 	}
 }
 
@@ -314,21 +358,22 @@ func TestAuthLayout_wire(t *testing.T) {
 		"AuthJoseJWKURL":                            {AuthJoseJWKURL, 0},
 		"AuthJoseJWKLocalPath":                      {AuthJoseJWKLocalPath, 1},
 		"AuthJoseDisableJWKSecurity":                {AuthJoseDisableJWKSecurity, 2},
+		"AuthJoseSecretURL":                         {AuthJoseSecretURL, 3},
 		"AuthJoseSlotAlg":                           {AuthJoseSlotAlg, 1},
-		"AuthValidatorCache":                        {AuthValidatorCache, 3},
-		"AuthValidatorOperationDebug":               {AuthValidatorOperationDebug, 4},
-		"AuthValidatorRolesKeyIsNested":             {AuthValidatorRolesKeyIsNested, 5},
-		"AuthValidatorPropagateClaimsPreserveArray": {AuthValidatorPropagateClaimsPreserveArray, 6},
-		"AuthValidatorIssuer":                       {AuthValidatorIssuer, 7},
-		"AuthValidatorAudience":                     {AuthValidatorAudience, 8},
-		"AuthValidatorCookieKey":                    {AuthValidatorCookieKey, 9},
+		"AuthValidatorCache":                        {AuthValidatorCache, 4},
+		"AuthValidatorOperationDebug":               {AuthValidatorOperationDebug, 5},
+		"AuthValidatorRolesKeyIsNested":             {AuthValidatorRolesKeyIsNested, 6},
+		"AuthValidatorPropagateClaimsPreserveArray": {AuthValidatorPropagateClaimsPreserveArray, 7},
+		"AuthValidatorIssuer":                       {AuthValidatorIssuer, 8},
+		"AuthValidatorAudience":                     {AuthValidatorAudience, 9},
+		"AuthValidatorCookieKey":                    {AuthValidatorCookieKey, 10},
 		"AuthValidatorSlotCacheDuration":            {AuthValidatorSlotCacheDuration, 2},
 		"AuthValidatorSlotKeyIdentifyStrategy":      {AuthValidatorSlotKeyIdentifyStrategy, 3},
 		"AuthValidatorSlotScopesMatcher":            {AuthValidatorSlotScopesMatcher, 4},
 		"AuthValidatorSlotRoles":                    {AuthValidatorSlotRoles, 5},
 		"AuthValidatorSlotScopes":                   {AuthValidatorSlotScopes, 6},
 		"AuthValidatorSlotPropagateClaims":          {AuthValidatorSlotPropagateClaims, 7},
-		"AuthSignerFull":                            {AuthSignerFull, 3},
+		"AuthSignerFull":                            {AuthSignerFull, 4},
 		"AuthSignerSlotKeysToSign":                  {AuthSignerSlotKeysToSign, 2},
 		"AuthGCPCredentialsFile":                    {AuthGCPCredentialsFile, 0},
 		"AuthGCPCredentialsJSON":                    {AuthGCPCredentialsJSON, 1},
@@ -337,9 +382,11 @@ func TestAuthLayout_wire(t *testing.T) {
 		"AuthAWSSigV4Debug":                         {AuthAWSSigV4Debug, 1},
 		"AuthClientCredentialsEndpointParams":       {AuthClientCredentialsEndpointParams, 0},
 	} {
-		if tc[0] != tc[1] {
-			t.Errorf("%s is %d, the payloads already sent use %d", name, tc[0], tc[1])
-		}
+		t.Run(name, func(t *testing.T) {
+			if tc[0] != tc[1] {
+				t.Errorf("have %d, the decoder reads %d", tc[0], tc[1])
+			}
+		})
 	}
 
 	for name, tc := range map[string]struct {
@@ -354,9 +401,11 @@ func TestAuthLayout_wire(t *testing.T) {
 			"ES256", "ES384", "ES512", "PS256", "PS384", "PS512",
 		}},
 	} {
-		if len(tc.have) < len(tc.want) || !reflect.DeepEqual(tc.have[:len(tc.want)], tc.want) {
-			t.Errorf("%s is %v: only append to %v", name, tc.have, tc.want)
-		}
+		t.Run(name, func(t *testing.T) {
+			if len(tc.have) < len(tc.want) || !reflect.DeepEqual(tc.have[:len(tc.want)], tc.want) {
+				t.Errorf("have %v: only append to %v", tc.have, tc.want)
+			}
+		})
 	}
 }
 
