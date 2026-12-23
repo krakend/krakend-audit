@@ -10,6 +10,7 @@ import (
 	bf "github.com/krakend/bloomfilter/v3/krakend"
 	botdetector "github.com/krakend/krakend-botdetector/v3/krakend"
 	httpcache "github.com/krakend/krakend-httpcache/v3"
+	jose "github.com/krakend/krakend-jose/v3"
 	luaproxy "github.com/krakend/krakend-lua/v3/proxy"
 	luarouter "github.com/krakend/krakend-lua/v3/router"
 	ratelimit "github.com/krakend/krakend-ratelimit/v4/router"
@@ -446,11 +447,100 @@ func parseComponents(cfg config.ExtraConfig) Component { // skipcq: GO-R1005
 			components[c] = []int{parseProxy(cfg)}
 
 		case "auth/basic":
-			if _, ok := v.(map[string]interface{}); !ok {
+			cfg, ok := v.(map[string]interface{})
+			if !ok {
 				components[c] = []int{}
 				continue
 			}
-			components[c] = []int{addBit(0, AuthBasicConfigured)}
+			// the users are only counted: their passwords are sensitive
+			res := make([]int, 2)
+			res[0] = addBit(0, AuthBasicConfigured)
+			if nonEmpty(cfg["htpasswd_path"]) {
+				res[0] = addBit(res[0], AuthBasicHtpasswdPath)
+			}
+			res[AuthBasicSlotUsers] = count(cfg["users"])
+			components[c] = res
+
+		case "auth/api-keys":
+			cfg, ok := v.(map[string]interface{})
+			if !ok {
+				components[c] = []int{}
+				continue
+			}
+			components[c] = parseAPIKeys(cfg)
+
+		case jose.ValidatorNamespace:
+			cfg, ok := v.(map[string]interface{})
+			if !ok {
+				components[c] = []int{}
+				continue
+			}
+			if _, ok := cfg["shared_cache_duration"]; ok {
+				// the service one only holds this sensitive field
+				components[c] = []int{}
+				continue
+			}
+			components[c] = parseValidator(cfg)
+
+		case jose.SignerNamespace:
+			cfg, ok := v.(map[string]interface{})
+			if !ok {
+				components[c] = []int{}
+				continue
+			}
+			// kid and keys_to_sign are sensitive: the keys are only counted
+			res := make([]int, 3)
+			res[0], res[AuthJoseSlotAlg] = parseJose(cfg)
+			if b, _ := cfg["full"].(bool); b {
+				res[0] = addBit(res[0], AuthSignerFull)
+			}
+			res[AuthSignerSlotKeysToSign] = count(cfg["keys_to_sign"])
+			components[c] = res
+
+		case "auth/gcp":
+			cfg, ok := v.(map[string]interface{})
+			if !ok {
+				components[c] = []int{}
+				continue
+			}
+			f := 0
+			if nonEmpty(cfg["credentials_file"]) {
+				f = addBit(f, AuthGCPCredentialsFile)
+			}
+			if nonEmpty(cfg["credentials_json"]) {
+				f = addBit(f, AuthGCPCredentialsJSON)
+			}
+			if nonEmpty(cfg["custom_claims"]) {
+				f = addBit(f, AuthGCPCustomClaims)
+			}
+			components[c] = []int{f}
+
+		case "auth/aws-sigv4":
+			cfg, ok := v.(map[string]interface{})
+			if !ok {
+				components[c] = []int{}
+				continue
+			}
+			f := 0
+			if nonEmpty(cfg["assume_role_arn"]) {
+				f = addBit(f, AuthAWSSigV4AssumeRoleARN)
+			}
+			if b, _ := cfg["debug"].(bool); b {
+				f = addBit(f, AuthAWSSigV4Debug)
+			}
+			components[c] = []int{f}
+
+		case "auth/client-credentials":
+			cfg, ok := v.(map[string]interface{})
+			if !ok {
+				components[c] = []int{}
+				continue
+			}
+			f := 0
+			if nonEmpty(cfg["endpoint_params"]) {
+				f = addBit(f, AuthClientCredentialsEndpointParams)
+			}
+			components[c] = []int{f}
 
 		case router.Namespace:
 			cfg, ok := v.(map[string]interface{})
@@ -1199,6 +1289,112 @@ func parseLLM(cfg map[string]interface{}) []int {
 		res[AiLLMSlotOptions] = addBit(res[AiLLMSlotOptions], AiLLMFormatOpenAI)
 	}
 	return res
+}
+
+// parseAPIKeys returns the auth/api-keys component of the service (hash,
+// strategy, keys) or of an endpoint (roles, client_max_rate, strategy). The
+// keys are only counted and salt and propagate_role are presence bits, as they
+// are sensitive. identifier is left out.
+func parseAPIKeys(cfg map[string]interface{}) []int {
+	res := make([]int, 5)
+	if nonEmpty(cfg["salt"]) {
+		res[0] = addBit(res[0], AuthAPIKeysSalt)
+	}
+	if nonEmpty(cfg["propagate_role"]) {
+		res[0] = addBit(res[0], AuthAPIKeysPropagateRole)
+	}
+	if f, ok := cfg["client_max_rate"].(float64); ok && f > 0 {
+		res[0] = addBit(res[0], AuthAPIKeysClientMaxRate)
+	}
+	if s, ok := cfg["hash"].(string); ok {
+		res[AuthAPIKeysSlotHash] = enumIndex(s, AuthAPIKeysHashes)
+	}
+	if s, ok := cfg["strategy"].(string); ok {
+		res[AuthAPIKeysSlotStrategy] = enumIndex(s, AuthAPIKeysStrategies)
+	}
+	res[AuthAPIKeysSlotKeys] = count(cfg["keys"])
+	res[AuthAPIKeysSlotRoles] = count(cfg["roles"])
+	return res
+}
+
+// parseValidator returns the auth/validator component of an endpoint. The
+// issuer, audience, cookie_key and the key sources are sensitive, so they are
+// presence bits, and roles, scopes and propagate_claims are only counted.
+func parseValidator(cfg map[string]interface{}) []int {
+	res := make([]int, 8)
+	res[0], res[AuthJoseSlotAlg] = parseJose(cfg)
+	for key, bit := range map[string]int{
+		"cache":                           AuthValidatorCache,
+		"operation_debug":                 AuthValidatorOperationDebug,
+		"roles_key_is_nested":             AuthValidatorRolesKeyIsNested,
+		"propagate_claims_preserve_array": AuthValidatorPropagateClaimsPreserveArray,
+	} {
+		if b, _ := cfg[key].(bool); b {
+			res[0] = addBit(res[0], bit)
+		}
+	}
+	for key, bit := range map[string]int{
+		"issuer":     AuthValidatorIssuer,
+		"audience":   AuthValidatorAudience,
+		"cookie_key": AuthValidatorCookieKey,
+	} {
+		if nonEmpty(cfg[key]) {
+			res[0] = addBit(res[0], bit)
+		}
+	}
+	// cache_duration is an integer of seconds
+	if f, ok := cfg["cache_duration"].(float64); ok && f > 0 {
+		res[AuthValidatorSlotCacheDuration] = int(f * 1000)
+	}
+	if s, ok := cfg["key_identify_strategy"].(string); ok {
+		res[AuthValidatorSlotKeyIdentifyStrategy] = enumIndex(s, AuthValidatorKeyIdentifyStrategies)
+	}
+	if s, ok := cfg["scopes_matcher"].(string); ok {
+		res[AuthValidatorSlotScopesMatcher] = enumIndex(s, AuthValidatorScopesMatchers)
+	}
+	res[AuthValidatorSlotRoles] = count(cfg["roles"])
+	res[AuthValidatorSlotScopes] = count(cfg["scopes"])
+	res[AuthValidatorSlotPropagateClaims] = count(cfg["propagate_claims"])
+	return res
+}
+
+// parseJose returns the AuthJose* bits and the AuthJoseAlgs index of alg
+// shared by auth/validator and auth/signer.
+func parseJose(cfg map[string]interface{}) (bits, alg int) {
+	if nonEmpty(cfg["jwk_url"]) {
+		bits = addBit(bits, AuthJoseJWKURL)
+	}
+	if nonEmpty(cfg["jwk_local_path"]) {
+		bits = addBit(bits, AuthJoseJWKLocalPath)
+	}
+	if b, _ := cfg["disable_jwk_security"].(bool); b {
+		bits = addBit(bits, AuthJoseDisableJWKSecurity)
+	}
+	if s, ok := cfg["alg"].(string); ok {
+		alg = enumIndex(s, AuthJoseAlgs)
+	}
+	return bits, alg
+}
+
+// nonEmpty reports whether v is a non-empty string, list or object. It notes
+// the presence of a sensitive field without reading its value.
+func nonEmpty(v interface{}) bool {
+	if s, ok := v.(string); ok {
+		return s != ""
+	}
+	return count(v) > 0
+}
+
+// count returns the number of entries of v when it is a list or an object,
+// and 0 otherwise.
+func count(v interface{}) int {
+	switch v := v.(type) {
+	case []interface{}:
+		return len(v)
+	case map[string]interface{}:
+		return len(v)
+	}
+	return 0
 }
 
 // enumIndex returns the position of v in values plus one, or 0 when v is not

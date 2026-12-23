@@ -60,7 +60,16 @@ func ExampleParse() {
 	//         }
 	//       ],
 	//       "c": {
-	//         "auth/validator": [],
+	//         "auth/validator": [
+	//           265,
+	//           5,
+	//           0,
+	//           0,
+	//           0,
+	//           2,
+	//           0,
+	//           0
+	//         ],
 	//         "modifier/lua-proxy": [
 	//           3,
 	//           0
@@ -433,7 +442,13 @@ func ExampleParse() {
 	//       3,
 	//       3
 	//     ],
-	//     "auth/api-keys": [],
+	//     "auth/api-keys": [
+	//       0,
+	//       0,
+	//       0,
+	//       0,
+	//       0
+	//     ],
 	//     "auth/revoker": [
 	//       1,
 	//       2,
@@ -1262,6 +1277,246 @@ func ExampleParse_v3Plugins() {
 	//       3,
 	//       7
 	//     ]
+	//   }
+	// }
+}
+
+// ExampleParse_v3Auth records what Parse makes of tests/v3-auth.json, which
+// sets every auth namespace. The service auth/validator only holds
+// shared_cache_duration, so it is noted as present, and auth/ntlm, whose
+// fields are all credentials, is always noted as present.
+func ExampleParse_v3Auth() {
+	cfg, err := parseV3Fixture("./tests/v3-auth.json")
+	if err != nil {
+		fmt.Println(err.Error())
+		return
+	}
+
+	result := Parse(&cfg)
+	r, _ := json.MarshalIndent(result, "", "  ")
+	fmt.Println(string(r))
+
+	// output:
+	// {
+	//   "d": [
+	//     8192,
+	//     0,
+	//     0,
+	//     0,
+	//     0
+	//   ],
+	//   "a": null,
+	//   "e": [
+	//     {
+	//       "d": [
+	//         2,
+	//         0,
+	//         0,
+	//         2000,
+	//         0,
+	//         0,
+	//         0,
+	//         3
+	//       ],
+	//       "b": [
+	//         {
+	//           "d": [
+	//             64
+	//           ],
+	//           "c": {
+	//             "auth/gcp": [
+	//               6
+	//             ]
+	//           }
+	//         },
+	//         {
+	//           "d": [
+	//             64
+	//           ],
+	//           "c": {
+	//             "auth/aws-sigv4": [
+	//               3
+	//             ]
+	//           }
+	//         },
+	//         {
+	//           "d": [
+	//             64
+	//           ],
+	//           "c": {
+	//             "auth/client-credentials": [
+	//               1
+	//             ]
+	//           }
+	//         }
+	//       ],
+	//       "c": {
+	//         "auth/validator": [
+	//           1017,
+	//           8,
+	//           600000,
+	//           3,
+	//           2,
+	//           3,
+	//           2,
+	//           1
+	//         ]
+	//       }
+	//     },
+	//     {
+	//       "d": [
+	//         2,
+	//         0,
+	//         0,
+	//         2000,
+	//         0,
+	//         0,
+	//         0,
+	//         4
+	//       ],
+	//       "b": [
+	//         {
+	//           "d": [
+	//             64
+	//           ],
+	//           "c": {
+	//             "auth/gcp": [
+	//               1
+	//             ]
+	//           }
+	//         },
+	//         {
+	//           "d": [
+	//             64
+	//           ],
+	//           "c": {
+	//             "auth/aws-sigv4": [
+	//               0
+	//             ]
+	//           }
+	//         },
+	//         {
+	//           "d": [
+	//             64
+	//           ],
+	//           "c": {
+	//             "auth/client-credentials": [
+	//               0
+	//             ]
+	//           }
+	//         },
+	//         {
+	//           "d": [
+	//             64
+	//           ],
+	//           "c": {
+	//             "auth/ntlm": []
+	//           }
+	//         }
+	//       ],
+	//       "c": {
+	//         "auth/api-keys": [
+	//           4,
+	//           0,
+	//           1,
+	//           0,
+	//           2
+	//         ],
+	//         "auth/basic": [
+	//           1,
+	//           0
+	//         ],
+	//         "auth/validator": [
+	//           6,
+	//           2,
+	//           0,
+	//           0,
+	//           0,
+	//           0,
+	//           0,
+	//           0
+	//         ]
+	//       }
+	//     },
+	//     {
+	//       "d": [
+	//         2,
+	//         0,
+	//         0,
+	//         2000,
+	//         0,
+	//         0,
+	//         0,
+	//         1
+	//       ],
+	//       "b": [
+	//         {
+	//           "d": [
+	//             64
+	//           ],
+	//           "c": {
+	//             "auth/gcp": [
+	//               0
+	//             ]
+	//           }
+	//         }
+	//       ],
+	//       "c": {
+	//         "auth/api-keys": [
+	//           0,
+	//           0,
+	//           0,
+	//           0,
+	//           1
+	//         ],
+	//         "auth/signer": [
+	//           14,
+	//           5,
+	//           2
+	//         ]
+	//       }
+	//     },
+	//     {
+	//       "d": [
+	//         2,
+	//         0,
+	//         0,
+	//         2000,
+	//         0,
+	//         0,
+	//         0,
+	//         1
+	//       ],
+	//       "b": [
+	//         {
+	//           "d": [
+	//             64
+	//           ],
+	//           "c": {}
+	//         }
+	//       ],
+	//       "c": {
+	//         "auth/signer": [
+	//           1,
+	//           1,
+	//           1
+	//         ]
+	//       }
+	//     }
+	//   ],
+	//   "c": {
+	//     "auth/api-keys": [
+	//       3,
+	//       3,
+	//       2,
+	//       3,
+	//       0
+	//     ],
+	//     "auth/basic": [
+	//       3,
+	//       2
+	//     ],
+	//     "auth/validator": []
 	//   }
 	// }
 }

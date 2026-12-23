@@ -153,13 +153,210 @@ func TestParse_rootClientTLS(t *testing.T) {
 
 func Test_parseComponents_authBasic(t *testing.T) {
 	c := parseComponents(config.ExtraConfig{"auth/basic": map[string]interface{}{}})
-	if v := c["auth/basic"]; len(v) != 1 || v[0] != 1<<AuthBasicConfigured {
+	if v := c["auth/basic"]; len(v) != 2 || v[0] != 1<<AuthBasicConfigured {
 		t.Errorf("unexpected auth/basic: %v", v)
 	}
 
 	c = parseComponents(config.ExtraConfig{"auth/basic": true})
 	if v, ok := c["auth/basic"]; !ok || len(v) != 0 {
 		t.Errorf("unexpected auth/basic for a non object: %v", v)
+	}
+}
+
+func Test_parseComponents_auth(t *testing.T) {
+	type obj = map[string]interface{}
+	type list = []interface{}
+	for name, tc := range map[string]struct {
+		ns   string
+		cfg  interface{}
+		want []int
+	}{
+		"basic empty": {"auth/basic", obj{}, []int{flagBits(AuthBasicConfigured), 0}},
+		"basic htpasswd and users": {"auth/basic", obj{
+			"htpasswd_path": "/etc/krakend/.htpasswd",
+			"users":         obj{"admin": "$2y$05$hash", "ops": "$2y$05$hash"},
+		}, []int{flagBits(AuthBasicConfigured, AuthBasicHtpasswdPath), 2}},
+		"basic empty path and bad users": {"auth/basic", obj{
+			"htpasswd_path": "",
+			"users":         "admin",
+		}, []int{flagBits(AuthBasicConfigured), 0}},
+
+		"api-keys service": {"auth/api-keys", obj{
+			"hash":           "sha1",
+			"strategy":       "header",
+			"identifier":     "X-Key",
+			"salt":           "salt",
+			"propagate_role": "X-Role",
+			"keys":           list{obj{"key": "a", "roles": list{"r"}}, obj{"key": "b"}},
+		}, []int{flagBits(AuthAPIKeysSalt, AuthAPIKeysPropagateRole), 4, 1, 2, 0}},
+		"api-keys endpoint": {"auth/api-keys", obj{
+			"roles":           list{"a", "b", "c"},
+			"client_max_rate": 5.0,
+			"strategy":        "query_string",
+			"identifier":      "key",
+		}, []int{flagBits(AuthAPIKeysClientMaxRate), 0, 2, 0, 3}},
+		"api-keys unknown values": {"auth/api-keys", obj{
+			"hash":            "md5",
+			"strategy":        "cookie",
+			"salt":            "",
+			"propagate_role":  "",
+			"client_max_rate": 0.0,
+			"keys":            "a",
+			"roles":           "a",
+		}, []int{0, 0, 0, 0, 0}},
+
+		"validator remote": {"auth/validator", obj{
+			"alg":                             "PS512",
+			"jwk_url":                         "https://idp/jwks.json",
+			"cache":                           true,
+			"cache_duration":                  900.0,
+			"operation_debug":                 true,
+			"roles_key_is_nested":             true,
+			"propagate_claims_preserve_array": true,
+			"issuer":                          "https://idp/",
+			"audience":                        list{"api"},
+			"cookie_key":                      "token",
+			"key_identify_strategy":           "kid_x5t",
+			"scopes_matcher":                  "any",
+			"roles":                           list{"a", "b"},
+			"scopes":                          list{"read", "write", "admin"},
+			"propagate_claims":                list{list{"sub", "x-user"}, list{"aud", "x-aud"}},
+		}, []int{
+			flagBits(AuthJoseJWKURL, AuthValidatorCache, AuthValidatorOperationDebug,
+				AuthValidatorRolesKeyIsNested, AuthValidatorPropagateClaimsPreserveArray,
+				AuthValidatorIssuer, AuthValidatorAudience, AuthValidatorCookieKey),
+			13, 900000, 4, 1, 2, 3, 2,
+		}},
+		"validator local": {"auth/validator", obj{
+			"alg":                  "HS256",
+			"jwk_local_path":       "./jwk.json",
+			"disable_jwk_security": true,
+		}, []int{flagBits(AuthJoseJWKLocalPath, AuthJoseDisableJWKSecurity), 2, 0, 0, 0, 0, 0, 0}},
+		"validator unknown values": {"auth/validator", obj{
+			"alg":                   "none",
+			"jwk_url":               "",
+			"cache":                 "true",
+			"cache_duration":        "15m",
+			"key_identify_strategy": "jku",
+			"scopes_matcher":        "some",
+			"issuer":                "",
+			"audience":              list{},
+			"roles":                 "admin",
+		}, []int{0, 0, 0, 0, 0, 0, 0, 0}},
+		"validator service": {"auth/validator", obj{"shared_cache_duration": 900.0}, []int{}},
+
+		"signer remote": {"auth/signer", obj{
+			"alg":          "ES384",
+			"kid":          "sim2",
+			"jwk_url":      "https://keys/private.json",
+			"full":         true,
+			"keys_to_sign": list{"access_token", "refresh_token", "id_token"},
+		}, []int{flagBits(AuthJoseJWKURL, AuthSignerFull), 9, 3}},
+		"signer local": {"auth/signer", obj{
+			"alg":                  "RS256",
+			"kid":                  "sim2",
+			"jwk_local_path":       "./private.json",
+			"disable_jwk_security": true,
+			"keys_to_sign":         list{"access_token"},
+		}, []int{flagBits(AuthJoseJWKLocalPath, AuthJoseDisableJWKSecurity), 5, 1}},
+
+		"gcp default credentials": {"auth/gcp", obj{"audience": "https://svc"}, []int{0}},
+		"gcp credentials file":    {"auth/gcp", obj{"audience": "https://svc", "credentials_file": "/gcp.json"}, []int{flagBits(AuthGCPCredentialsFile)}},
+		"gcp inline credentials": {"auth/gcp", obj{
+			"audience":         "https://svc",
+			"credentials_json": obj{"type": "service_account"},
+			"custom_claims":    obj{"team": "platform"},
+		}, []int{flagBits(AuthGCPCredentialsJSON, AuthGCPCustomClaims)}},
+		"gcp both credentials": {"auth/gcp", obj{
+			"credentials_file": "/gcp.json",
+			"credentials_json": obj{"type": "service_account"},
+		}, []int{flagBits(AuthGCPCredentialsFile, AuthGCPCredentialsJSON)}},
+		"gcp empty objects": {"auth/gcp", obj{"credentials_json": obj{}, "custom_claims": obj{}}, []int{0}},
+
+		"aws-sigv4 plain":            {"auth/aws-sigv4", obj{"region": "eu-west-1", "service": "lambda"}, []int{0}},
+		"aws-sigv4 role and debug":   {"auth/aws-sigv4", obj{"assume_role_arn": "arn:aws:iam::1:role/r", "debug": true}, []int{flagBits(AuthAWSSigV4AssumeRoleARN, AuthAWSSigV4Debug)}},
+		"aws-sigv4 unset role":       {"auth/aws-sigv4", obj{"assume_role_arn": "", "debug": "true"}, []int{0}},
+		"client-credentials plain":   {"auth/client-credentials", obj{"client_id": "id", "client_secret": "s", "token_url": "u"}, []int{0}},
+		"client-credentials params":  {"auth/client-credentials", obj{"endpoint_params": obj{"audience": list{"b"}}}, []int{flagBits(AuthClientCredentialsEndpointParams)}},
+		"ntlm is only noted present": {"auth/ntlm", obj{"user": "u", "password": "p"}, []int{}},
+	} {
+		c := parseComponents(config.ExtraConfig{tc.ns: tc.cfg})
+		if have := c[tc.ns]; !reflect.DeepEqual(have, tc.want) {
+			t.Errorf("%s: have %v, want %v", name, have, tc.want)
+		}
+	}
+
+	for _, ns := range []string{
+		"auth/basic", "auth/api-keys", "auth/validator", "auth/signer",
+		"auth/gcp", "auth/aws-sigv4", "auth/client-credentials",
+	} {
+		c := parseComponents(config.ExtraConfig{ns: true})
+		if have, ok := c[ns]; !ok || len(have) != 0 {
+			t.Errorf("%s with a non object: have %v (present: %v), want []", ns, have, ok)
+		}
+	}
+}
+
+// TestAuthLayout_wire pins the bits and slots of the auth components, which
+// the decoder reads by number: changing one breaks the payloads already sent.
+func TestAuthLayout_wire(t *testing.T) {
+	for name, tc := range map[string][2]int{
+		"AuthBasicConfigured":                       {AuthBasicConfigured, 0},
+		"AuthBasicHtpasswdPath":                     {AuthBasicHtpasswdPath, 1},
+		"AuthBasicSlotUsers":                        {AuthBasicSlotUsers, 1},
+		"AuthAPIKeysSalt":                           {AuthAPIKeysSalt, 0},
+		"AuthAPIKeysPropagateRole":                  {AuthAPIKeysPropagateRole, 1},
+		"AuthAPIKeysClientMaxRate":                  {AuthAPIKeysClientMaxRate, 2},
+		"AuthAPIKeysSlotHash":                       {AuthAPIKeysSlotHash, 1},
+		"AuthAPIKeysSlotStrategy":                   {AuthAPIKeysSlotStrategy, 2},
+		"AuthAPIKeysSlotKeys":                       {AuthAPIKeysSlotKeys, 3},
+		"AuthAPIKeysSlotRoles":                      {AuthAPIKeysSlotRoles, 4},
+		"AuthJoseJWKURL":                            {AuthJoseJWKURL, 0},
+		"AuthJoseJWKLocalPath":                      {AuthJoseJWKLocalPath, 1},
+		"AuthJoseDisableJWKSecurity":                {AuthJoseDisableJWKSecurity, 2},
+		"AuthJoseSlotAlg":                           {AuthJoseSlotAlg, 1},
+		"AuthValidatorCache":                        {AuthValidatorCache, 3},
+		"AuthValidatorOperationDebug":               {AuthValidatorOperationDebug, 4},
+		"AuthValidatorRolesKeyIsNested":             {AuthValidatorRolesKeyIsNested, 5},
+		"AuthValidatorPropagateClaimsPreserveArray": {AuthValidatorPropagateClaimsPreserveArray, 6},
+		"AuthValidatorIssuer":                       {AuthValidatorIssuer, 7},
+		"AuthValidatorAudience":                     {AuthValidatorAudience, 8},
+		"AuthValidatorCookieKey":                    {AuthValidatorCookieKey, 9},
+		"AuthValidatorSlotCacheDuration":            {AuthValidatorSlotCacheDuration, 2},
+		"AuthValidatorSlotKeyIdentifyStrategy":      {AuthValidatorSlotKeyIdentifyStrategy, 3},
+		"AuthValidatorSlotScopesMatcher":            {AuthValidatorSlotScopesMatcher, 4},
+		"AuthValidatorSlotRoles":                    {AuthValidatorSlotRoles, 5},
+		"AuthValidatorSlotScopes":                   {AuthValidatorSlotScopes, 6},
+		"AuthValidatorSlotPropagateClaims":          {AuthValidatorSlotPropagateClaims, 7},
+		"AuthSignerFull":                            {AuthSignerFull, 3},
+		"AuthSignerSlotKeysToSign":                  {AuthSignerSlotKeysToSign, 2},
+		"AuthGCPCredentialsFile":                    {AuthGCPCredentialsFile, 0},
+		"AuthGCPCredentialsJSON":                    {AuthGCPCredentialsJSON, 1},
+		"AuthGCPCustomClaims":                       {AuthGCPCustomClaims, 2},
+		"AuthAWSSigV4AssumeRoleARN":                 {AuthAWSSigV4AssumeRoleARN, 0},
+		"AuthAWSSigV4Debug":                         {AuthAWSSigV4Debug, 1},
+		"AuthClientCredentialsEndpointParams":       {AuthClientCredentialsEndpointParams, 0},
+	} {
+		if tc[0] != tc[1] {
+			t.Errorf("%s is %d, the payloads already sent use %d", name, tc[0], tc[1])
+		}
+	}
+
+	for name, tc := range map[string]struct {
+		have, want []string
+	}{
+		"AuthAPIKeysHashes":                  {AuthAPIKeysHashes, []string{"plain", "fnv128", "sha256", "sha1"}},
+		"AuthAPIKeysStrategies":              {AuthAPIKeysStrategies, []string{"header", "query_string"}},
+		"AuthValidatorKeyIdentifyStrategies": {AuthValidatorKeyIdentifyStrategies, []string{"kid", "x5t", "x5t#S256", "kid_x5t"}},
+		"AuthValidatorScopesMatchers":        {AuthValidatorScopesMatchers, []string{"any", "all"}},
+		"AuthJoseAlgs": {AuthJoseAlgs, []string{
+			"EdDSA", "HS256", "HS384", "HS512", "RS256", "RS384", "RS512",
+			"ES256", "ES384", "ES512", "PS256", "PS384", "PS512",
+		}},
+	} {
+		if len(tc.have) < len(tc.want) || !reflect.DeepEqual(tc.have[:len(tc.want)], tc.want) {
+			t.Errorf("%s is %v: only append to %v", name, tc.have, tc.want)
+		}
 	}
 }
 
