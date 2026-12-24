@@ -348,8 +348,114 @@ const (
 
 // Bits of slot 0 of the auth/basic component
 const (
-	AuthBasicConfigured = iota
+	AuthBasicConfigured   = iota
+	AuthBasicHtpasswdPath // htpasswd_path is set
 )
+
+// AuthBasicSlotUsers is the slot of auth/basic with the number of users.
+const AuthBasicSlotUsers = 1
+
+// AuthAPIKeysHashes lists the values of auth/api-keys hash. A hash is stored
+// as its index plus one, and 0 means unset or unknown.
+var AuthAPIKeysHashes = []string{"plain", "fnv128", "sha256", "sha1"}
+
+// AuthAPIKeysStrategies lists the values of auth/api-keys strategy. A strategy
+// is stored as its index plus one, and 0 means unset or unknown.
+var AuthAPIKeysStrategies = []string{"header", "query_string"}
+
+// Bits of slot 0 of the auth/api-keys component. The service and the endpoint
+// use the same layout: the slots and bits of the other scope stay at 0.
+const (
+	AuthAPIKeysSalt          = iota // service: salt is set
+	AuthAPIKeysPropagateRole        // service: propagate_role is set
+	AuthAPIKeysClientMaxRate        // endpoint: client_max_rate is above 0
+)
+
+// Slots of auth/api-keys after its bitset in slot 0.
+const (
+	AuthAPIKeysSlotHash     = 1 // service: hash, see AuthAPIKeysHashes
+	AuthAPIKeysSlotStrategy = 2 // strategy of the service, or the override of the endpoint, see AuthAPIKeysStrategies
+	AuthAPIKeysSlotKeys     = 3 // service: number of keys
+	AuthAPIKeysSlotRoles    = 4 // endpoint: number of roles
+)
+
+// AuthJoseAlgs lists the values of alg of auth/validator and auth/signer. An
+// alg is stored as its index plus one, and 0 means unset or unknown.
+var AuthJoseAlgs = []string{
+	"EdDSA", "HS256", "HS384", "HS512", "RS256", "RS384", "RS512",
+	"ES256", "ES384", "ES512", "PS256", "PS384", "PS512",
+}
+
+// Bits of slot 0 shared by auth/validator and auth/signer.
+const (
+	AuthJoseJWKURL             = iota // jwk_url is set
+	AuthJoseJWKLocalPath              // jwk_local_path is set
+	AuthJoseDisableJWKSecurity        // disable_jwk_security is true
+	AuthJoseSecretURL                 // secret_url is set: jwk_local_path is an encrypted file
+)
+
+// AuthJoseSlotAlg is the slot of auth/validator and auth/signer with their
+// alg, see AuthJoseAlgs.
+const AuthJoseSlotAlg = 1
+
+// Bits of slot 0 of the endpoint auth/validator. Bits 0 to 3 are the
+// AuthJose* ones. The service auth/validator only holds
+// shared_cache_duration, which is sensitive, so Parse notes it as present only.
+const (
+	AuthValidatorCache                        = iota + 4 // cache is true
+	AuthValidatorOperationDebug                          // operation_debug is true
+	AuthValidatorRolesKeyIsNested                        // roles_key_is_nested is true
+	AuthValidatorPropagateClaimsPreserveArray            // propagate_claims_preserve_array is true
+	AuthValidatorIssuer                                  // issuer is set
+	AuthValidatorAudience                                // audience has entries
+	AuthValidatorCookieKey                               // cookie_key is set
+)
+
+// AuthValidatorKeyIdentifyStrategies lists the values of auth/validator
+// key_identify_strategy. A strategy is stored as its index plus one, and 0
+// means unset or unknown.
+var AuthValidatorKeyIdentifyStrategies = []string{"kid", "x5t", "x5t#S256", "kid_x5t"}
+
+// AuthValidatorScopesMatchers lists the values of auth/validator
+// scopes_matcher. A matcher is stored as its index plus one, and 0 means unset
+// or unknown.
+var AuthValidatorScopesMatchers = []string{"any", "all"}
+
+// Slots of auth/validator after AuthJoseSlotAlg.
+const (
+	AuthValidatorSlotCacheDuration       = 2 // cache_duration in milliseconds, 0 when unset
+	AuthValidatorSlotKeyIdentifyStrategy = 3 // see AuthValidatorKeyIdentifyStrategies
+	AuthValidatorSlotScopesMatcher       = 4 // see AuthValidatorScopesMatchers
+	AuthValidatorSlotRoles               = 5 // number of roles
+	AuthValidatorSlotScopes              = 6 // number of scopes
+	AuthValidatorSlotPropagateClaims     = 7 // number of propagate_claims
+)
+
+// AuthSignerFull is the bit of slot 0 of auth/signer set when full is true.
+// Bits 0 to 3 are the AuthJose* ones.
+const AuthSignerFull = 4
+
+// AuthSignerSlotKeysToSign is the slot of auth/signer with the number of
+// keys_to_sign. Slot 1 is AuthJoseSlotAlg.
+const AuthSignerSlotKeysToSign = 2
+
+// Bits of slot 0 of auth/gcp. With neither credentials bit set, the backend
+// uses the default credentials of the environment. Both can be set.
+const (
+	AuthGCPCredentialsFile = iota // credentials_file is set
+	AuthGCPCredentialsJSON        // credentials_json is set: a secret sits in the config
+	AuthGCPCustomClaims           // custom_claims has entries
+)
+
+// Bits of slot 0 of auth/aws-sigv4.
+const (
+	AuthAWSSigV4AssumeRoleARN = iota // assume_role_arn is set
+	AuthAWSSigV4Debug                // debug is true
+)
+
+// AuthClientCredentialsEndpointParams is the bit of slot 0 of
+// auth/client-credentials set when endpoint_params has entries.
+const AuthClientCredentialsEndpointParams = 0
 
 const (
 	PluginServiceNamespace    = "plugin"

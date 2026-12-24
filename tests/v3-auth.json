@@ -1,0 +1,265 @@
+{
+  "$schema": "https://www.krakend.io/schema/v3.0/krakend.json",
+  "version": 4,
+  "name": "v3 auth",
+  "port": 8080,
+  "extra_config": {
+    "auth/basic": {
+      "htpasswd_path": "/etc/krakend/.htpasswd",
+      "users": {
+        "admin": "$2y$05$HpdPmv2Z3h3skMCVaf/CEep/UUBuhZ.ExampleHashValue0",
+        "ops": "$2y$05$HpdPmv2Z3h3skMCVaf/CEep/UUBuhZ.ExampleHashValue1"
+      }
+    },
+    "auth/api-keys": {
+      "hash": "sha256",
+      "strategy": "query_string",
+      "identifier": "key",
+      "salt": "example-salt",
+      "propagate_role": "X-Krakend-Role",
+      "keys": [
+        {
+          "key": "4d2c61e1-34c4-e96c-9456-15bd983c5019",
+          "roles": [
+            "admin"
+          ]
+        },
+        {
+          "key": "58427514-be32-0b52-b7c6-d01fada30497",
+          "roles": [
+            "user"
+          ]
+        },
+        {
+          "key": "8fd3fa45-7d4c-4b0e-9a63-1f6b8f7cf1c2",
+          "roles": [
+            "user",
+            "billing"
+          ]
+        }
+      ]
+    },
+    "auth/validator": {
+      "shared_cache_duration": 900
+    }
+  },
+  "endpoints": [
+    {
+      "endpoint": "/v3/auth/jwt",
+      "extra_config": {
+        "auth/validator": {
+          "alg": "ES256",
+          "jwk_url": "https://idp.example.com/.well-known/jwks.json",
+          "cache": true,
+          "cache_duration": 600,
+          "operation_debug": true,
+          "issuer": "https://idp.example.com/",
+          "audience": [
+            "https://api.example.com",
+            "https://admin.example.com"
+          ],
+          "cookie_key": "access_token",
+          "key_identify_strategy": "x5t#S256",
+          "roles_key": "realm_access.roles",
+          "roles_key_is_nested": true,
+          "roles": [
+            "admin",
+            "user",
+            "billing"
+          ],
+          "scopes_key": "scope",
+          "scopes": [
+            "read",
+            "write"
+          ],
+          "scopes_matcher": "all",
+          "propagate_claims": [
+            [
+              "sub",
+              "x-user"
+            ]
+          ],
+          "propagate_claims_preserve_array": true
+        }
+      },
+      "backend": [
+        {
+          "host": [
+            "https://service.run.app"
+          ],
+          "url_pattern": "/gcp",
+          "extra_config": {
+            "auth/gcp": {
+              "audience": "https://service.run.app",
+              "credentials_json": {
+                "type": "service_account",
+                "client_email": "gateway@project.iam.gserviceaccount.com"
+              },
+              "custom_claims": {
+                "team": "platform"
+              }
+            }
+          }
+        },
+        {
+          "host": [
+            "https://lambda-url.eu-west-1.on.aws"
+          ],
+          "url_pattern": "/aws",
+          "extra_config": {
+            "auth/aws-sigv4": {
+              "region": "eu-west-1",
+              "service": "lambda",
+              "assume_role_arn": "arn:aws:iam::123456789012:role/gateway",
+              "debug": true
+            }
+          }
+        },
+        {
+          "host": [
+            "http://backend:8080"
+          ],
+          "url_pattern": "/oauth",
+          "extra_config": {
+            "auth/client-credentials": {
+              "client_id": "gateway",
+              "client_secret": "example-secret",
+              "token_url": "https://idp.example.com/token",
+              "endpoint_params": {
+                "audience": [
+                  "backend"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "endpoint": "/v3/auth/local",
+      "extra_config": {
+        "auth/validator": {
+          "alg": "HS256",
+          "jwk_local_path": "./jwk/symmetric.json",
+          "disable_jwk_security": true
+        },
+        "auth/api-keys": {
+          "roles": [
+            "admin",
+            "user"
+          ],
+          "client_max_rate": 10,
+          "strategy": "header",
+          "identifier": "X-Key"
+        },
+        "auth/basic": {}
+      },
+      "backend": [
+        {
+          "host": [
+            "https://service.run.app"
+          ],
+          "url_pattern": "/gcp-file",
+          "extra_config": {
+            "auth/gcp": {
+              "audience": "https://service.run.app",
+              "credentials_file": "/etc/krakend/gcp.json"
+            }
+          }
+        },
+        {
+          "host": [
+            "https://lambda-url.eu-west-1.on.aws"
+          ],
+          "url_pattern": "/aws-plain",
+          "extra_config": {
+            "auth/aws-sigv4": {
+              "region": "eu-west-1",
+              "service": "lambda"
+            }
+          }
+        },
+        {
+          "host": [
+            "http://backend:8080"
+          ],
+          "url_pattern": "/oauth-plain",
+          "extra_config": {
+            "auth/client-credentials": {
+              "client_id": "gateway",
+              "client_secret": "example-secret",
+              "token_url": "https://idp.example.com/token"
+            }
+          }
+        },
+        {
+          "host": [
+            "http://windows:8080"
+          ],
+          "url_pattern": "/ntlm",
+          "extra_config": {
+            "auth/ntlm": {
+              "user": "gateway",
+              "password": "example-password"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "endpoint": "/v3/auth/sign",
+      "extra_config": {
+        "auth/signer": {
+          "alg": "RS256",
+          "kid": "sim2",
+          "jwk_local_path": "./jwk/private.json",
+          "disable_jwk_security": true,
+          "full": true,
+          "keys_to_sign": [
+            "access_token",
+            "refresh_token"
+          ]
+        },
+        "auth/api-keys": {
+          "roles": [
+            "user"
+          ]
+        }
+      },
+      "backend": [
+        {
+          "host": [
+            "https://service.run.app"
+          ],
+          "url_pattern": "/gcp-default",
+          "extra_config": {
+            "auth/gcp": {
+              "audience": "https://service.run.app"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "endpoint": "/v3/auth/token",
+      "extra_config": {
+        "auth/signer": {
+          "alg": "EdDSA",
+          "kid": "ed1",
+          "jwk_url": "https://keys.example.com/private.json",
+          "keys_to_sign": [
+            "access_token"
+          ]
+        }
+      },
+      "backend": [
+        {
+          "host": [
+            "http://backend:8080"
+          ],
+          "url_pattern": "/token"
+        }
+      ]
+    }
+  ]
+}
